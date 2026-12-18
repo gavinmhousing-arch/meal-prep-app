@@ -75,6 +75,23 @@ everything else redeploys the app. Database changes are not automatic: the owner
 4. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
    `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.
 
+### Decided design: per-person portions in the meal plan (build after 3 and 4)
+
+Agreed with the owner (Dec 2026). The plan will show, for each meal, how much each person eats to hit their goal.
+- **Shown as servings + calories** per person, e.g. "You: 1.5 servings (720 cal) · Wife: 0.75 (360 cal)".
+- **Recipe nutrition** comes from a food database (USDA FoodData Central): Claude parses each ingredient into a food + grams,
+  picks a USDA match, and the user **confirms or fixes each match and amount**. No barcodes, creator macros or batch weighing for now.
+- **Daily target** = the person's calorie goal (from their goal: build muscle / lose fat / maintain), **higher on days with a
+  planned workout** (more for build muscle).
+- **Lunch + dinner get what's left** after that day's logged breakfast/snacks. Days not logged yet use the person's usual
+  (2-week average of logs; 500 cal until there's history) and show "estimated" until logged.
+- **Left-over calories split 45% lunch / 55% dinner**, adjustable per person.
+- **Both people always eat the same food in a slot**: no per-person entries.
+- **Free-text entries** ("Eat out") get an optional calories-per-person guess; without one they show "not counted".
+- **Batches**: a recipe cooked once (e.g. a big Sunday cook) covers any mix of lunches and dinners that week. A weeknight dinner is
+  a batch covering one slot. The **user sets the servings made**; the app splits them across every meal and person by goal,
+  and warns if short or over, with a one-tap fix ("1 serving short of your goals – make 5?").
+
 How to add a section: create `src/features/<name>/`, add routes in `src/App.tsx`, and uncomment or add a tab in
 `src/features/registry.ts`. Put new tables in `supabase/migrations/00X_<name>.sql` with household RLS **and grants**,
 and give the owner the SQL to run.
