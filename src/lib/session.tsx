@@ -9,6 +9,7 @@ interface SessionState {
   profile: Profile | null
   household: Household | null
   members: Profile[]
+  loadError: string | null
   refresh: () => Promise<void>
 }
 
@@ -20,6 +21,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [household, setHousehold] = useState<Household | null>(null)
   const [members, setMembers] = useState<Profile[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async (s: Session | null) => {
     setSession(s)
@@ -30,7 +32,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle()
+    const { data: p, error } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle()
+    if (error) console.error('Could not load profile:', error.message)
+    setLoadError(error ? error.message : null)
     setProfile(p as Profile | null)
     if (p?.household_id) {
       const [{ data: h }, { data: m }] = await Promise.all([
@@ -66,7 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [load])
 
   return (
-    <SessionContext.Provider value={{ loading, session, profile, household, members, refresh }}>
+    <SessionContext.Provider value={{ loading, session, profile, household, members, loadError, refresh }}>
       {children}
     </SessionContext.Provider>
   )

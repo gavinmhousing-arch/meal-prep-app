@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 
 export default function HouseholdSetup() {
-  const { profile, refresh } = useSession()
+  const { profile, loadError, refresh } = useSession()
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,6 +61,7 @@ export default function HouseholdSetup() {
         <p className="small muted">Your partner finds the code in Settings after creating the household.</p>
       </div>
 
+      {loadError && <div className="notice error">Couldn't load your account: {loadError}</div>}
       {error && <div className="notice error">{error}</div>}
       <button className="btn ghost block" onClick={() => supabase.auth.signOut()}>Sign out</button>
     </div>
