@@ -36,3 +36,19 @@ export interface Recipe {
 }
 
 export type RecipeDraft = Omit<Recipe, 'id' | 'household_id' | 'added_by' | 'created_at' | 'updated_at'>
+
+export type MealSlot = 'lunch' | 'dinner'
+
+export interface PlanEntry {
+  id: string
+  household_id: string
+  plan_date: string // YYYY-MM-DD
+  slot: MealSlot
+  recipe_id: string | null
+  label: string | null
+  servings: number | null
+  added_by: string | null
+  created_at: string
+  /** The saved meal, filled in when the entry has one. */
+  recipe?: Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url'> | null
+}

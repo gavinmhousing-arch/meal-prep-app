@@ -85,6 +85,8 @@ export default function MealDetail() {
         )}
       </div>
 
+      <Link to={`/plan/add?recipe=${recipe.id}`} className="btn block">🗓️ Add to meal plan</Link>
+
       <div className="card">
         <h2>Ingredients</h2>
         {recipe.ingredients.length ? (

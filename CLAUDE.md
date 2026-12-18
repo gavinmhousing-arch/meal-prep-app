@@ -30,11 +30,15 @@ everything else redeploys the app. Database changes are not automatic: the owner
 - `src/theme.css`: all colors, fonts, radius and spacing. Restyle here. `src/app.css` holds layout and components.
 - `src/App.tsx`: routes (HashRouter, so links look like `#/meals/new`). `src/features/registry.ts`: bottom tabs.
 - `src/features/meals/`: list (grouped by style, search, favorites), add/edit form (`MealForm.tsx`), detail, data API.
+- `src/features/plan/`: weekly meal plan. `MealPlan.tsx` (Sun–Sat week, Lunch/Dinner, `?week=YYYY-MM-DD`),
+  `PlanEntryForm.tsx` (add/edit at `/plan/add?date=&slot=` or `?recipe=`, edit at `/plan/entry/:id`; saved meal or free text,
+  optional servings), `dates.ts` (local `YYYY-MM-DD` helpers), `api.ts`. Meal detail has an "Add to meal plan" button.
 - `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
 - `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
 - `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
   RPCs `create_household`, `join_household`, `leave_household`; signup trigger; public `thumbnails` bucket.
-  `002_grants.sql`: table grants (see Lessons learned).
+  `002_grants.sql`: table grants (see Lessons learned). `003_meal_plan.sql`: table `meal_plan_entries`
+  (`plan_date`, `slot` lunch/dinner, `recipe_id` or `label`, `servings`), household RLS and grants.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
   `fallbacks: "default"`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
@@ -65,7 +69,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 
 ## Roadmap (owner's ideas, in suggested order)
 
-1. **Weekly meal plan**: pick saved meals for days of the week, shared by the household.
+1. ~~Weekly meal plan~~: done (`src/features/plan/`).
 2. **Grocery list**: built automatically from the week's plan (combine ingredients), with checkboxes.
 3. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
 4. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).

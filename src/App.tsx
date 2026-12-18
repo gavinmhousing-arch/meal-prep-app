@@ -4,6 +4,8 @@ import HouseholdSetup from './features/household/HouseholdSetup'
 import MealDetail from './features/meals/MealDetail'
 import MealForm from './features/meals/MealForm'
 import MealsList from './features/meals/MealsList'
+import MealPlan from './features/plan/MealPlan'
+import PlanEntryForm from './features/plan/PlanEntryForm'
 import { sections } from './features/registry'
 import SettingsPage from './features/settings/SettingsPage'
 import { SessionProvider, useSession } from './lib/session'
@@ -39,7 +41,10 @@ function Shell() {
         <Route path="/meals/:id" element={<MealDetail />} />
         <Route path="/meals/:id/edit" element={<MealForm />} />
         <Route path="/settings" element={<SettingsPage />} />
-        {/* New sections go here, e.g. <Route path="/plan" element={<MealPlan />} /> */}
+        <Route path="/plan" element={<MealPlan />} />
+        <Route path="/plan/add" element={<PlanEntryForm />} />
+        <Route path="/plan/entry/:id" element={<PlanEntryForm />} />
+        {/* New sections go here, e.g. <Route path="/grocery" element={<GroceryList />} /> */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <TabBar />
