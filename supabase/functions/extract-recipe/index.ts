@@ -135,6 +135,9 @@ Deno.serve(async (req) => {
   };
 
   if (!hasMaterial) {
+    if (!warnings.length) {
+      warnings.push("Couldn't find any text for this link. Paste the caption or recipe into the caption box and try again.");
+    }
     return json({
       ...base,
       has_recipe: false,

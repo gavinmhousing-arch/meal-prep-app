@@ -19,6 +19,10 @@ export interface SourceInfo {
 
 const BROWSER_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+// TikTok sends phones to a mobile page that its caption service doesn't accept,
+// so TikTok links are resolved as a desktop browser.
+const DESKTOP_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const MAX_BYTES = 3_000_000;
 
 export function detectPlatform(url: string): Platform {
@@ -54,9 +58,13 @@ export function assertSafeUrl(raw: string): URL {
   return url;
 }
 
-async function fetchText(url: string, accept = "text/html"): Promise<{ text: string; finalUrl: string }> {
+async function fetchText(
+  url: string,
+  accept = "text/html",
+  userAgent = BROWSER_UA,
+): Promise<{ text: string; finalUrl: string }> {
   const res = await fetch(url, {
-    headers: { "User-Agent": BROWSER_UA, Accept: accept, "Accept-Language": "en-US,en;q=0.9" },
+    headers: { "User-Agent": userAgent, Accept: accept, "Accept-Language": "en-US,en;q=0.9" },
     redirect: "follow",
     signal: AbortSignal.timeout(12_000),
   });
@@ -81,8 +89,8 @@ async function fetchText(url: string, accept = "text/html"): Promise<{ text: str
   return { text: new TextDecoder().decode(all), finalUrl: res.url || url };
 }
 
-async function fetchJson(url: string): Promise<Record<string, unknown>> {
-  const { text } = await fetchText(url, "application/json");
+async function fetchJson(url: string, userAgent = BROWSER_UA): Promise<Record<string, unknown>> {
+  const { text } = await fetchText(url, "application/json", userAgent);
   return JSON.parse(text);
 }
 
@@ -177,22 +185,86 @@ function youtubeId(url: URL): string | undefined {
   return url.searchParams.get("v") ?? undefined;
 }
 
-async function readTikTok(info: SourceInfo) {
-  // Short links (vm.tiktok.com/...) redirect to the full video address.
-  let url = info.url;
-  if (!/\/video\/|\/photo\//.test(url)) {
+/** The numeric video id from any TikTok address form. */
+export function tiktokVideoId(url: string): string | undefined {
+  return url.match(/\/(?:video|photo|v)\/(\d{8,})/)?.[1] ?? url.match(/[?&](?:item_id|share_item_id)=(\d{8,})/)?.[1];
+}
+
+/** The caption from a TikTok video page, which embeds it as JSON and meta tags. */
+export function tiktokCaptionFromHtml(html: string): { caption?: string; author?: string; cover?: string } {
+  const unjson = (s: string) => {
     try {
-      url = (await fetchText(url)).finalUrl;
-      info.url = url.split("?")[0];
+      return JSON.parse(`"${s}"`) as string;
     } catch {
-      /* keep the short link */
+      return s;
+    }
+  };
+  const desc = html.match(/"desc":"((?:[^"\\]|\\.)*)"/)?.[1];
+  const author = html.match(/"uniqueId":"((?:[^"\\]|\\.)*)"/)?.[1];
+  const cover = html.match(/"(?:originCover|cover)":"((?:[^"\\]|\\.)*)"/)?.[1];
+  return {
+    caption: (desc ? unjson(desc) : undefined) || metaContent(html, "og:description") || metaContent(html, "description"),
+    author: author ? unjson(author) : undefined,
+    cover: cover ? unjson(cover) : metaContent(html, "og:image"),
+  };
+}
+
+async function readTikTok(info: SourceInfo) {
+  const original = info.url;
+  let resolved = original;
+  let html = "";
+  // Short links (tiktok.com/t/..., vm.tiktok.com/...) redirect to the video page.
+  try {
+    const page = await fetchText(original, "text/html", DESKTOP_UA);
+    resolved = page.finalUrl;
+    html = page.text;
+  } catch {
+    /* try the caption service with the link as given */
+  }
+  const id = tiktokVideoId(resolved) ?? tiktokVideoId(original) ?? tiktokVideoId(html.slice(0, 200_000));
+  const user = resolved.match(/\/@([^/?#]+)/)?.[1];
+  const canonical = id ? `https://www.tiktok.com/@${user ?? "_"}/video/${id}` : undefined;
+  if (canonical) info.url = canonical;
+
+  // 1. TikTok's caption service.
+  for (const candidate of new Set([canonical, resolved.split("?")[0], original].filter(Boolean) as string[])) {
+    try {
+      const data = await fetchJson(`https://www.tiktok.com/oembed?url=${encodeURIComponent(candidate)}`, DESKTOP_UA);
+      if (typeof data.title === "string" && data.title.trim()) {
+        info.title = data.title;
+        info.author = data.author_name ? String(data.author_name) : undefined;
+        info.thumbnail = data.thumbnail_url ? String(data.thumbnail_url) : undefined;
+        info.text = data.title;
+        if (!user && typeof data.author_unique_id === "string" && id) {
+          info.url = `https://www.tiktok.com/@${data.author_unique_id}/video/${id}`;
+        }
+        return;
+      }
+    } catch {
+      /* try the next form */
     }
   }
-  const data = await fetchJson(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`);
-  info.title = String(data.title ?? "");
-  info.author = data.author_name ? String(data.author_name) : undefined;
-  info.thumbnail = data.thumbnail_url ? String(data.thumbnail_url) : undefined;
-  info.text = info.title;
+
+  // 2. The video page itself.
+  if (!html && canonical) {
+    try {
+      html = (await fetchText(canonical, "text/html", DESKTOP_UA)).text;
+    } catch {
+      /* nothing more to try */
+    }
+  }
+  const fromPage = html ? tiktokCaptionFromHtml(html) : {};
+  if (fromPage.caption) {
+    info.text = fromPage.caption;
+    info.title = fromPage.caption.split("\n")[0].slice(0, 120);
+    info.author = fromPage.author;
+    info.thumbnail = fromPage.cover;
+    if (fromPage.author && id) info.url = `https://www.tiktok.com/@${fromPage.author}/video/${id}`;
+    return;
+  }
+  info.warnings.push(
+    "TikTok didn't share this video's caption. In TikTok, press and hold the caption to copy it, then paste it into the caption box.",
+  );
 }
 
 async function readYouTube(info: SourceInfo) {

@@ -42,3 +42,20 @@ Deno.test("skips broken JSON-LD and reads page text", () => {
   const text = pageText(html);
   if (text.includes("Menu") || !text.includes("1 onion")) throw new Error(text);
 });
+
+import { tiktokCaptionFromHtml, tiktokVideoId } from "./sources.ts";
+
+Deno.test("finds TikTok video ids in every link form", () => {
+  assertEquals(tiktokVideoId("https://www.tiktok.com/@chef/video/7412345678901234567?is_from_webapp=1"), "7412345678901234567");
+  assertEquals(tiktokVideoId("https://m.tiktok.com/v/7412345678901234567.html"), "7412345678901234567");
+  assertEquals(tiktokVideoId("https://www.tiktok.com/@chef/photo/7412345678901234567"), "7412345678901234567");
+  assertEquals(tiktokVideoId("https://www.tiktok.com/t/ZTabc123/"), undefined);
+});
+
+Deno.test("reads a TikTok caption from the video page", () => {
+  const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{"itemStruct":{"id":"1","desc":"Chicken bowls \\u2764\\nIngredients: 2 lb chicken","author":{"uniqueId":"mealprepmike"},"video":{"cover":"https:\\/\\/p16.tiktokcdn.com\\/a.jpeg"}}}</script>`;
+  const r = tiktokCaptionFromHtml(html);
+  assertEquals(r.caption, "Chicken bowls ❤\nIngredients: 2 lb chicken");
+  assertEquals(r.author, "mealprepmike");
+  assertEquals(r.cover, "https://p16.tiktokcdn.com/a.jpeg");
+});
