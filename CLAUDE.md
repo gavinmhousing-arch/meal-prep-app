@@ -1,0 +1,82 @@
+# Meal Prep app: project notes
+
+The repository owner and their wife use this app together, each with their own login, sharing one household.
+They have no Mac and use an iPhone, and much of their setup is done on the phone. They're new to
+coding: explain steps plainly, one at a time, with exact menu names, and ask before big decisions.
+
+## What it is
+
+A home-screen web app (PWA) for iPhone. You save meal-prep recipes found on TikTok, Instagram Reels,
+YouTube and recipe websites. A link becomes a recipe with title, style, ingredients, steps, servings and
+time, extracted by Claude. Meals are grouped by style (Mexican, Pasta, Roast…) and shared within a household.
+
+## Where everything lives
+
+| Part | Location |
+|---|---|
+| Code | GitHub `gavinmhousing-arch/meal-prep-app` (public, so GitHub Pages is free), branch `main` |
+| Live app | https://gavinmhousing-arch.github.io/meal-prep-app/ (GitHub Pages, built by `.github/workflows/deploy-app.yml`) |
+| Database, logins, storage | Supabase project `meal-prep`, ref `uqtfaaerhzbgwcajljha` |
+| Recipe reader | Supabase Edge Function `extract-recipe` (`supabase/functions/extract-recipe/`), deployed by `.github/workflows/deploy-recipe-reader.yml` |
+| AI | Claude API (console.anthropic.com), prepaid credit; key stored only as Supabase secret `ANTHROPIC_API_KEY` |
+
+GitHub Actions settings: secret `SUPABASE_ACCESS_TOKEN` (scoped to this project, Edge Functions write);
+variables `SUPABASE_PROJECT_REF`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Pages source = GitHub Actions.
+Pushing to `main` redeploys automatically: changes under `supabase/functions/**` redeploy the reader,
+everything else redeploys the app. Database changes are not automatic: the owner pastes SQL into the Supabase SQL Editor.
+
+## Code map
+
+- `src/theme.css`: all colors, fonts, radius and spacing. Restyle here. `src/app.css` holds layout and components.
+- `src/App.tsx`: routes (HashRouter, so links look like `#/meals/new`). `src/features/registry.ts`: bottom tabs.
+- `src/features/meals/`: list (grouped by style, search, favorites), add/edit form (`MealForm.tsx`), detail, data API.
+- `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
+- `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
+- `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
+  RPCs `create_household`, `join_household`, `leave_household`; signup trigger; public `thumbnails` bucket.
+  `002_grants.sql`: table grants (see Lessons learned).
+- `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
+  (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
+  `fallbacks: "default"`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
+- Tests: `deno test supabase/functions/extract-recipe/sources_test.ts`. App checks: `npx tsc -b`, `npm run build`.
+
+## Lessons learned (problems already hit and fixed)
+
+1. **Supabase URL copied with `/rest/v1/`** broke sign-up ("Invalid path specified in request URL").
+   `src/lib/supabase.ts` now strips that suffix and trailing slashes.
+2. **Newer Supabase projects don't grant table access by default.** RLS alone isn't enough: tables need
+   `grant select/insert/...` to `authenticated` (`002_grants.sql`). Without the grants, the app showed the household setup
+   screen after the household already existed ("You are already in a household"). Every new table needs grants **and** RLS policies.
+3. **TikTok short links** (`tiktok.com/t/…`, `vm.tiktok.com/…`) gave an empty caption. The reader now resolves them with a
+   desktop user agent, tries oEmbed with several URL forms, and falls back to the caption in the page's JSON.
+4. The Supabase CLI in CI needs `--yes` on `functions deploy`, because it can't ask for confirmation there.
+5. On iPhone, the home-screen app and Safari keep **separate logins**: add to the Home Screen first, then sign up.
+   The share Shortcut opens Safari, so the user signs in there too.
+6. Email confirmation is **off** in Supabase Auth, and Site URL = the GitHub Pages address.
+7. The Claude Code sandbox can't reach `*.github.io` or TikTok, so live checks happen on the owner's phone.
+   GitHub Actions logs and runs are readable through `gh api` (REST only, no GraphQL).
+
+## Known limits
+
+- Instagram usually hides most of a caption, so users paste it into the caption box.
+- If a recipe is only spoken in the video, only the link, title and thumbnail are saved.
+- The Supabase free plan pauses a project after about a week of no use; opening the app wakes it.
+- Each extraction costs about 1–4¢ on Opus 5.5. Switching `MODEL` to `claude-haiku-5-5` makes it far cheaper.
+
+## Roadmap (owner's ideas, in suggested order)
+
+1. **Weekly meal plan**: pick saved meals for days of the week, shared by the household.
+2. **Grocery list**: built automatically from the week's plan (combine ingredients), with checkboxes.
+3. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
+4. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
+   `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.
+
+How to add a section: create `src/features/<name>/`, add routes in `src/App.tsx`, and uncomment or add a tab in
+`src/features/registry.ts`. Put new tables in `supabase/migrations/00X_<name>.sql` with household RLS **and grants**,
+and give the owner the SQL to run.
+
+## Working conventions
+
+- Commit to `main` (a solo project with auto-deploy). After pushing, check the workflow run with `gh api`.
+- Never put secrets in the repo; the publishable Supabase key and project ref are fine.
+- Keep `SETUP.md` accurate when setup steps change.
