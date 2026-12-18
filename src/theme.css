@@ -1,0 +1,48 @@
+/*
+ * THEME — change the look of the whole app here.
+ * Colors, fonts, corner roundness and spacing all come from these variables.
+ */
+:root {
+  /* Brand */
+  --color-primary: #1f7a4d;        /* buttons, active tab, links */
+  --color-primary-soft: #e3f1e9;   /* chip and highlight backgrounds */
+  --color-on-primary: #ffffff;     /* text on primary buttons */
+  --color-accent: #e8833a;         /* favorites star, small highlights */
+
+  /* Surfaces & text */
+  --color-bg: #f7f5f0;             /* page background */
+  --color-surface: #ffffff;        /* cards, sheets */
+  --color-border: #e6e1d8;
+  --color-text: #1d1b18;
+  --color-text-muted: #6f6a62;
+  --color-danger: #c0392b;
+  --color-warning-bg: #fff4e0;
+  --color-warning-text: #7a4b00;
+
+  /* Type */
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  --text-size: 16px;
+
+  /* Shape & spacing */
+  --radius: 14px;
+  --radius-small: 9px;
+  --space: 16px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #4cc38a;
+    --color-primary-soft: #1d3a2c;
+    --color-on-primary: #0d1f16;
+    --color-bg: #121212;
+    --color-surface: #1d1d1d;
+    --color-border: #2d2d2d;
+    --color-text: #f1efe9;
+    --color-text-muted: #a39e95;
+    --color-warning-bg: #3a2c12;
+    --color-warning-text: #f5cf8a;
+    --shadow: none;
+  }
+}

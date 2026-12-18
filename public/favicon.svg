@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1f7a4d"/>
+  <!-- meal prep container: lid + three compartments -->
+  <rect x="96" y="150" width="320" height="40" rx="20" fill="#e3f1e9"/>
+  <rect x="96" y="206" width="320" height="176" rx="36" fill="#ffffff"/>
+  <rect x="120" y="230" width="132" height="128" rx="22" fill="#f2c94c"/>
+  <rect x="268" y="230" width="124" height="58" rx="18" fill="#e8833a"/>
+  <rect x="268" y="300" width="124" height="58" rx="18" fill="#6fcf97"/>
+</svg>
