@@ -39,16 +39,29 @@ export type RecipeDraft = Omit<Recipe, 'id' | 'household_id' | 'added_by' | 'cre
 
 export type MealSlot = 'lunch' | 'dinner'
 
+export type RecipeSummary = Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url'>
+
+/** One cook of a saved recipe. It can cover several lunches and dinners. */
+export interface Batch {
+  id: string
+  household_id: string
+  recipe_id: string
+  servings: number | null // how many servings you make
+  created_at: string
+  recipe?: RecipeSummary | null
+  /** Every meal this batch covers. */
+  entries?: Pick<PlanEntry, 'id' | 'plan_date' | 'slot'>[]
+}
+
 export interface PlanEntry {
   id: string
   household_id: string
   plan_date: string // YYYY-MM-DD
   slot: MealSlot
-  recipe_id: string | null
-  label: string | null
-  servings: number | null
+  batch_id: string | null
+  label: string | null // free text such as "Eat out", when there's no batch
+  calories_per_person: number | null // for the future calorie tracker
   added_by: string | null
   created_at: string
-  /** The saved meal, filled in when the entry has one. */
-  recipe?: Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url'> | null
+  batch?: (Pick<Batch, 'id' | 'servings' | 'recipe_id'> & { recipe: RecipeSummary | null }) | null
 }

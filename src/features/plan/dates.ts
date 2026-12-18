@@ -52,3 +52,8 @@ export function weekLabel(start: string): string {
     ? `${month(a)} ${a.getDate()} – ${b.getDate()}`
     : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`
 }
+
+/** "Mon lunch" */
+export function shortMeal(date: string, slot: string): string {
+  return `${fromISODate(date).toLocaleDateString(undefined, { weekday: 'short' })} ${slot}`
+}

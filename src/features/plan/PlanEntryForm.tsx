@@ -2,34 +2,50 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
-import type { MealSlot, Recipe } from '../../lib/types'
+import type { Batch, MealSlot, PlanEntry, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
-import { addPlanEntry, deletePlanEntry, getPlanEntry, updatePlanEntry } from './api'
-import { isISODate, today, weekStart } from './dates'
-import { SLOTS } from './MealPlan'
+import {
+  addPlanEntry, createBatch, deletePlanEntry, getPlanEntry, listBatches, listBatchesBetween, setBatchServings, updatePlanEntry,
+} from './api'
+import { addDays, isISODate, shortMeal, today, weekStart } from './dates'
+import { mealsLabel, SLOTS } from './MealPlan'
 
 const QUICK_TEXT = ['Leftovers', 'Eat out', 'Takeout', 'Skip']
+
+/** What the meal is: part of a batch you're already making, a new batch of a recipe, or nothing picked yet. */
+type Choice = { kind: 'batch'; batchId: string } | { kind: 'new'; recipeId: string } | null
+
+/** "4 servings" → 4 */
+function servingsFromRecipe(r: Recipe | undefined): string {
+  const m = r?.servings?.match(/\d+/)
+  return m && Number(m[0]) >= 1 && Number(m[0]) <= 200 ? m[0] : ''
+}
 
 /**
  * Add a meal to the plan, or change/remove one already planned.
  * Opened from the plan (date + slot filled in), from a meal's page
- * (meal filled in), or by tapping a planned meal (/plan/entry/:id).
+ * (recipe filled in), or by tapping a planned meal (/plan/entry/:id).
  */
 export default function PlanEntryForm() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { household } = useSession()
+  const presetRecipe = params.get('recipe')
 
   const [date, setDate] = useState(isISODate(params.get('date')) ? params.get('date')! : today())
   const [slot, setSlot] = useState<MealSlot>(params.get('slot') === 'lunch' ? 'lunch' : 'dinner')
   const [mode, setMode] = useState<'recipe' | 'text'>('recipe')
-  const [recipeId, setRecipeId] = useState<string | null>(params.get('recipe'))
-  const [label, setLabel] = useState('')
+  const [choice, setChoice] = useState<Choice>(presetRecipe ? { kind: 'new', recipeId: presetRecipe } : null)
   const [servings, setServings] = useState('')
-  const [recipes, setRecipes] = useState<Recipe[] | null>(null)
+  const [label, setLabel] = useState('')
+  const [picking, setPicking] = useState(!presetRecipe)
   const [query, setQuery] = useState('')
-  const [picking, setPicking] = useState(!params.get('recipe'))
+
+  const [entry, setEntry] = useState<PlanEntry | null>(null)
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null)
+  const [nearby, setNearby] = useState<Batch[]>([])
+  const [ownBatch, setOwnBatch] = useState<Batch | null>(null)
   const [loadingEntry, setLoadingEntry] = useState(!!id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,27 +54,58 @@ export default function PlanEntryForm() {
     listRecipes().then(setRecipes).catch((e) => setError(e.message))
   }, [])
 
+  // The planned meal being edited, and its batch.
   useEffect(() => {
     if (!id) return
     getPlanEntry(id)
-      .then((e) => {
+      .then(async (e) => {
         if (!e) {
           setError('This planned meal was removed.')
           return
         }
+        setEntry(e)
         setDate(e.plan_date)
         setSlot(e.slot)
-        setRecipeId(e.recipe_id)
         setLabel(e.label ?? '')
-        setMode(e.recipe_id ? 'recipe' : 'text')
-        setPicking(!e.recipe_id)
-        setServings(e.servings ? String(e.servings) : '')
+        if (e.batch_id) {
+          const [b] = await listBatches([e.batch_id])
+          setOwnBatch(b ?? null)
+          setChoice({ kind: 'batch', batchId: e.batch_id })
+          setServings(b?.servings ? String(b.servings) : '')
+          setPicking(false)
+        } else {
+          setMode('text')
+        }
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoadingEntry(false))
   }, [id])
 
-  const selected = recipes?.find((r) => r.id === recipeId) ?? null
+  // Batches you're making within a week either side of the chosen day.
+  useEffect(() => {
+    if (!isISODate(date)) return
+    let current = true
+    listBatchesBetween(addDays(date, -7), addDays(date, 7))
+      .then((b) => current && setNearby(b))
+      .catch(() => current && setNearby([]))
+    return () => {
+      current = false
+    }
+  }, [date])
+
+  const batches = useMemo(() => {
+    const list = ownBatch && !nearby.some((b) => b.id === ownBatch.id) ? [ownBatch, ...nearby] : nearby
+    return list.filter((b) => b.recipe)
+  }, [nearby, ownBatch])
+
+  const chosenBatch = choice?.kind === 'batch' ? batches.find((b) => b.id === choice.batchId) ?? null : null
+  const chosenRecipe = choice?.kind === 'new' ? recipes?.find((r) => r.id === choice.recipeId) : undefined
+  const sameRecipeBatch = chosenRecipe ? batches.find((b) => b.recipe_id === chosenRecipe.id) : undefined
+
+  // A new batch starts with the recipe's own servings.
+  useEffect(() => {
+    if (choice?.kind === 'new' && chosenRecipe) setServings(servingsFromRecipe(chosenRecipe))
+  }, [choice, chosenRecipe])
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -67,22 +114,31 @@ export default function PlanEntryForm() {
       .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title))
   }, [recipes, query])
 
-  const backTo = `/plan?week=${weekStart(isISODate(date) ? date : today())}`
-  const canSave = isISODate(date) && (mode === 'recipe' ? !!recipeId : label.trim() !== '')
+  // Meals the chosen batch covers, other than this one.
+  const otherMeals = (chosenBatch?.entries ?? []).filter((e) => e.id !== id)
+  const canSave = isISODate(date) && (mode === 'recipe' ? !!choice : label.trim() !== '')
+
+  function pickBatch(b: Batch) {
+    setChoice({ kind: 'batch', batchId: b.id })
+    setServings(b.servings ? String(b.servings) : '')
+    setPicking(false)
+  }
 
   async function save() {
     if (!household || !canSave) return
     const n = parseInt(servings, 10)
-    const draft = {
-      plan_date: date,
-      slot,
-      recipe_id: mode === 'recipe' ? recipeId : null,
-      label: mode === 'text' ? label.trim() : null,
-      servings: Number.isFinite(n) && n >= 1 && n <= 99 ? n : null,
-    }
+    const servingsValue = Number.isFinite(n) && n >= 1 && n <= 200 ? n : null
     setBusy(true)
     setError(null)
     try {
+      let batchId: string | null = null
+      if (mode === 'recipe' && choice?.kind === 'new') {
+        batchId = await createBatch(household.id, choice.recipeId, servingsValue)
+      } else if (mode === 'recipe' && choice?.kind === 'batch') {
+        batchId = choice.batchId
+        if (servingsValue !== (chosenBatch?.servings ?? null)) await setBatchServings(batchId, servingsValue)
+      }
+      const draft = { plan_date: date, slot, batch_id: batchId, label: mode === 'text' ? label.trim() : null }
       if (id) await updatePlanEntry(id, draft)
       else await addPlanEntry(household.id, draft)
       navigate(`/plan?week=${weekStart(date)}`, { replace: true })
@@ -97,7 +153,7 @@ export default function PlanEntryForm() {
     setBusy(true)
     try {
       await deletePlanEntry(id)
-      navigate(backTo, { replace: true })
+      navigate(`/plan?week=${weekStart(entry?.plan_date ?? date)}`, { replace: true })
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -105,6 +161,29 @@ export default function PlanEntryForm() {
   }
 
   if (loadingEntry) return <div className="app center muted"><span className="spinner" /></div>
+
+  const servingsInput = (
+    <div>
+      <label htmlFor="batch-servings">
+        Servings this batch makes <span className="muted" style={{ fontWeight: 400 }}>(optional)</span>
+      </label>
+      <input
+        id="batch-servings"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={200}
+        placeholder="e.g. 10"
+        value={servings}
+        onChange={(e) => setServings(e.target.value)}
+      />
+      {chosenBatch && otherMeals.length > 0 && (
+        <p className="small muted" style={{ margin: '6px 0 0' }}>
+          This batch also covers {otherMeals.map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}. Changing servings changes it for all of them.
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <div className="app stack">
@@ -129,19 +208,6 @@ export default function PlanEntryForm() {
             ))}
           </div>
         </div>
-        <div>
-          <label htmlFor="plan-servings">Servings <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
-          <input
-            id="plan-servings"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={99}
-            placeholder="e.g. 4"
-            value={servings}
-            onChange={(e) => setServings(e.target.value)}
-          />
-        </div>
       </div>
 
       <div className="card stack">
@@ -152,11 +218,7 @@ export default function PlanEntryForm() {
 
         {mode === 'text' && (
           <>
-            <input
-              placeholder="Leftovers, eat out, pizza night…"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
+            <input placeholder="Leftovers, eat out, pizza night…" value={label} onChange={(e) => setLabel(e.target.value)} />
             <div className="row wrap">
               {QUICK_TEXT.map((t) => (
                 <button key={t} className={`chip ${label === t ? 'active' : ''}`} onClick={() => setLabel(t)}>{t}</button>
@@ -165,47 +227,85 @@ export default function PlanEntryForm() {
           </>
         )}
 
-        {mode === 'recipe' && selected && !picking && (
-          <div className="plan-item" style={{ cursor: 'default' }}>
-            <Thumb src={selected.thumbnail_url} style={selected.style} className="plan-thumb" />
-            <div className="grow">
-              <div className="plan-item-title">{selected.title}</div>
-              <div className="small muted">{selected.style}{selected.servings ? ` · ${selected.servings}` : ''}</div>
+        {/* The chosen batch or recipe */}
+        {mode === 'recipe' && !picking && (chosenBatch || chosenRecipe) && (
+          <>
+            <div className="plan-item" style={{ cursor: 'default' }}>
+              {chosenBatch ? (
+                <Thumb src={chosenBatch.recipe!.thumbnail_url} style={chosenBatch.recipe!.style} className="plan-thumb" />
+              ) : (
+                <Thumb src={chosenRecipe!.thumbnail_url} style={chosenRecipe!.style} className="plan-thumb" />
+              )}
+              <div className="grow">
+                <div className="plan-item-title">{chosenBatch ? chosenBatch.recipe!.title : chosenRecipe!.title}</div>
+                <div className="small muted">{chosenBatch ? 'From a batch you’re making' : 'New batch'}</div>
+              </div>
+              <button className="btn secondary" onClick={() => setPicking(true)}>Change</button>
             </div>
-            <button className="btn secondary" onClick={() => setPicking(true)}>Change</button>
-          </div>
+            {sameRecipeBatch && (
+              <div className="notice warn">
+                You’re already making this for {(sameRecipeBatch.entries ?? []).map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}.{' '}
+                <button className="btn ghost" style={{ padding: 0 }} onClick={() => pickBatch(sameRecipeBatch)}>Use that batch</button>
+              </div>
+            )}
+            {servingsInput}
+          </>
         )}
 
-        {mode === 'recipe' && (picking || !selected) && (
+        {/* Picking: batches already planned nearby, then all saved meals */}
+        {mode === 'recipe' && (picking || (!chosenBatch && !chosenRecipe)) && (
           <>
-            {!recipes && <p className="center muted"><span className="spinner" /></p>}
-            {recipes && recipes.length === 0 && (
-              <p className="muted small">No saved meals yet. Save one on the Meals tab, or choose "Something else".</p>
-            )}
-            {recipes && recipes.length > 0 && (
-              <>
-                <input type="search" placeholder="Search your meals" value={query} onChange={(e) => setQuery(e.target.value)} />
-                <div className="pick-list">
-                  {matches.map((r) => (
-                    <button
-                      key={r.id}
-                      className={`plan-item ${r.id === recipeId ? 'selected' : ''}`}
-                      onClick={() => {
-                        setRecipeId(r.id)
-                        setPicking(false)
-                      }}
-                    >
-                      <Thumb src={r.thumbnail_url} style={r.style} className="plan-thumb" />
+            {batches.length > 0 && (
+              <div>
+                <label>Use a batch you’re already making</label>
+                <div className="pick-list" style={{ maxHeight: 'none' }}>
+                  {batches.map((b) => (
+                    <button key={b.id} className={`plan-item ${chosenBatch?.id === b.id ? 'selected' : ''}`} onClick={() => pickBatch(b)}>
+                      <Thumb src={b.recipe!.thumbnail_url} style={b.recipe!.style} className="plan-thumb" />
                       <div className="grow">
-                        <div className="plan-item-title">{r.favorite ? '★ ' : ''}{r.title}</div>
-                        <div className="small muted">{r.style}</div>
+                        <div className="plan-item-title">{b.recipe!.title}</div>
+                        <div className="small muted">
+                          {b.servings ? `${b.servings} servings · ` : ''}{mealsLabel(b.entries?.length ?? 0)}:{' '}
+                          {(b.entries ?? []).map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}
+                        </div>
                       </div>
                     </button>
                   ))}
-                  {matches.length === 0 && <p className="center muted small">No meals match.</p>}
                 </div>
-              </>
+              </div>
             )}
+
+            <div>
+              <label>{batches.length > 0 ? 'Or cook a new batch' : 'Pick a meal to cook'}</label>
+              {!recipes && <p className="center muted"><span className="spinner" /></p>}
+              {recipes && recipes.length === 0 && (
+                <p className="muted small">No saved meals yet. Save one on the Meals tab, or choose "Something else".</p>
+              )}
+              {recipes && recipes.length > 0 && (
+                <>
+                  <input type="search" placeholder="Search your meals" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <div className="pick-list" style={{ marginTop: 8 }}>
+                    {matches.map((r) => (
+                      <button
+                        key={r.id}
+                        className={`plan-item ${chosenRecipe?.id === r.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          setChoice({ kind: 'new', recipeId: r.id })
+                          setPicking(false)
+                        }}
+                      >
+                        <Thumb src={r.thumbnail_url} style={r.style} className="plan-thumb" />
+                        <div className="grow">
+                          <div className="plan-item-title">{r.favorite ? '★ ' : ''}{r.title}</div>
+                          <div className="small muted">{r.style}{r.servings ? ` · ${r.servings}` : ''}</div>
+                        </div>
+                      </button>
+                    ))}
+                    {matches.length === 0 && <p className="center muted small">No meals match.</p>}
+                  </div>
+                </>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -214,8 +314,8 @@ export default function PlanEntryForm() {
         {busy ? <span className="spinner" /> : id ? 'Save changes' : 'Add to plan'}
       </button>
 
-      {id && mode === 'recipe' && recipeId && (
-        <Link to={`/meals/${recipeId}`} className="btn secondary block">Open recipe</Link>
+      {id && entry?.batch?.recipe_id && (
+        <Link to={`/meals/${entry.batch.recipe_id}`} className="btn secondary block">Open recipe</Link>
       )}
       {id && <button className="btn danger block" disabled={busy} onClick={remove}>Remove from plan</button>}
     </div>
