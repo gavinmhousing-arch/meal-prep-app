@@ -74,9 +74,9 @@ everything else redeploys the app. Database changes are not automatic: the owner
   unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
   `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries). `005_cook_day.sql`: `meal_batches.cook_date`
   (null = automatic) and `fridge_days` (default 3, 1–7). `006_servings_estimate.sql`: `recipes.est_servings`, `est_servings_basis`.
-  `008_macros.sql`: `recipes.macro_calories` (int), `macro_protein/carbs/fat` (numeric, grams), per serving.
   `007_grocery.sql`: `households.shop_day`, tables `grocery_lists` (one per household + `trip_date`, with `plan_signature`)
   and `grocery_items` (section, `for_meals`, `is_staple`, `manual`, `is_new`, `checked`), added to the `supabase_realtime` publication.
+  `008_macros.sql`: `recipes.macro_calories` (int), `macro_protein/carbs/fat` (numeric, grams), per serving.
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
@@ -112,7 +112,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 
 1. ~~Weekly meal plan~~: done (`src/features/plan/`).
 2. ~~Grocery list~~: done (`src/features/grocery/`).
-3. ~~Recipes from photos~~: done (Add a meal → Add photos). Being checked for accuracy on real photos.
+3. ~~Recipes from photos~~: done (Add a meal → Add photos). Confirmed on a real photo, macros included (Dec 2026).
 4. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
 5. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
    `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.
@@ -122,7 +122,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 Agreed with the owner (Dec 2026). The plan will show, for each meal, how much each person eats to hit their goal.
 - **Shown as servings + calories** per person, e.g. "You: 1.5 servings (720 cal) · Wife: 0.75 (360 cal)".
 - **Recipe nutrition**: macros stated by the recipe are already saved (`008_macros.sql`) and come first; otherwise from a food database (USDA FoodData Central): Claude parses each ingredient into a food + grams,
-  picks a USDA match, and the user **confirms or fixes each match and amount**. No barcodes, creator macros or batch weighing for now.
+  picks a USDA match, and the user **confirms or fixes each match and amount**. No barcodes or batch weighing for now.
 - **Daily target** = the person's calorie goal (from their goal: build muscle / lose fat / maintain), **higher on days with a
   planned workout** (more for build muscle).
 - **Lunch + dinner get what's left** after that day's logged breakfast/snacks. Days not logged yet use the person's usual
