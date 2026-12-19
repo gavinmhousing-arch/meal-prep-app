@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { DAY_NAMES } from '../grocery/trip'
 import { listRecipes } from '../meals/api'
 
 export default function SettingsPage() {
@@ -27,6 +28,16 @@ export default function SettingsPage() {
       ? await supabase.from('households').update({ name: householdName.trim() || 'Our household' }).eq('id', household.id)
       : { error: null }
     if (e1 || e2) setError((e1 ?? e2)!.message)
+    else {
+      await refresh()
+      done('Saved')
+    }
+  }
+
+  async function saveShopDay(day: number) {
+    if (!household) return
+    const { error } = await supabase.from('households').update({ shop_day: day }).eq('id', household.id)
+    if (error) setError(error.message)
     else {
       await refresh()
       done('Saved')
@@ -97,6 +108,19 @@ export default function SettingsPage() {
           <input id="dname" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <button className="btn block" onClick={saveNames}>Save</button>
+      </div>
+
+      <div className="card stack">
+        <h2>Grocery shopping</h2>
+        <div>
+          <label htmlFor="shop-day">We shop on</label>
+          <select id="shop-day" value={household?.shop_day ?? 0} onChange={(e) => saveShopDay(Number(e.target.value))}>
+            {DAY_NAMES.map((d, i) => <option key={d} value={i}>{d}</option>)}
+          </select>
+          <p className="small muted" style={{ margin: '6px 0 0' }}>
+            Each grocery list covers the meals cooked from that day until the next shopping day.
+          </p>
+        </div>
       </div>
 
       <div className="card stack">

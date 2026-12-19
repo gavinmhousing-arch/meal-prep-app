@@ -46,6 +46,14 @@ everything else redeploys the app. Database changes are not automatic: the owner
   before if it's a lunch) and fridge life; meals more than `fridge_days` after cooking are frozen. Day cards show
   "Cook …" (with portions to freeze) and "Tonight: move … to the fridge" reminders; meals show "From the freezer".
   `dates.ts` (`byMealTime` sorts lunch before dinner; don't sort slots alphabetically), `api.ts`. Meal detail has "Add to meal plan".
+- `src/features/grocery/`: grocery list per **shopping trip**. `households.shop_day` (0 = Sunday, set in Settings → Grocery
+  shopping) starts a trip; a trip covers batches whose cook day (or week start) falls from the shop day to the day before the
+  next one (`trip.ts`: `defaultTrip` shows the current trip, or the next one on the shop day and the day before; `TRIP_DAYS`
+  is the one place to change for other schedules). Each batch's ingredients are scaled by servings ÷ estimated servings
+  (`scaleFor`). **Build grocery list** sends the trip's recipes to the reader's grocery mode; Claude merges and sorts them
+  into store sections and marks staples ("Check you have", collapsed). `planSignature` notices plan changes and shows
+  **Update list**, which keeps hand-added items and carries checkmarks over by name (new items get a "New" tag). Items sync
+  live between phones (Supabase Realtime on `grocery_items`). Route `/grocery?trip=YYYY-MM-DD`.
 - `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
 - `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
 - `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
@@ -55,11 +63,13 @@ everything else redeploys the app. Database changes are not automatic: the owner
   unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
   `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries). `005_cook_day.sql`: `meal_batches.cook_date`
   (null = automatic) and `fridge_days` (default 3, 1–7). `006_servings_estimate.sql`: `recipes.est_servings`, `est_servings_basis`.
+  `007_grocery.sql`: `households.shop_day`, tables `grocery_lists` (one per household + `trip_date`, with `plan_signature`)
+  and `grocery_items` (section, `for_meals`, `is_staple`, `manual`, `is_new`, `checked`), added to the `supabase_realtime` publication.
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
-  `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
+  `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), a grocery mode (`{ mode: "grocery", recipes: [{ title, ingredients, scale }] }`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
 - Tests: `deno test supabase/functions/extract-recipe/sources_test.ts` (Deno runs via `npx -y deno`; also `deno check index.ts`). App checks: `npx tsc -b`, `npm run build`.
 
 ## Lessons learned (problems already hit and fixed)
@@ -88,7 +98,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 ## Roadmap (owner's ideas, in suggested order)
 
 1. ~~Weekly meal plan~~: done (`src/features/plan/`).
-2. **Grocery list**: built automatically from the week's plan (combine ingredients), with checkboxes.
+2. ~~Grocery list~~: done (`src/features/grocery/`).
 3. **Recipes from photos**: an "Add a photo" button on Add a meal (camera or photo library, several photos for a
    recipe spanning pages, e.g. cookbook screenshots). The recipe reader reads the image(s) with Claude vision into the
    usual title/ingredients/steps/servings + servings estimate; the user reviews on the normal edit screen; the photo

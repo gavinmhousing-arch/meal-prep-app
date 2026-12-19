@@ -174,3 +174,16 @@ a.batch-row { text-decoration: none; color: inherit; align-items: center; }
 .frozen { color: #2f78b7; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .frozen { color: #7fb8ec; } }
 .est-servings { color: var(--color-primary); font-weight: 600; }
+
+/* Grocery list */
+ul.trip-meals { list-style: none; padding: 0; margin: 4px 0 0; }
+ul.trip-meals li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--color-border); }
+ul.grocery { list-style: none; padding: 0; margin: 0; }
+ul.grocery li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid var(--color-border); }
+ul.grocery li:first-child { border-top: none; }
+ul.grocery input[type=checkbox] { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--color-primary); }
+ul.grocery li .icon-btn { font-size: 16px; padding: 2px 6px; color: var(--color-text-muted); }
+.grocery-name { font-weight: 600; }
+.grocery-amount { color: var(--color-text-muted); }
+ul.grocery li.done .grocery-name, ul.grocery li.done .grocery-amount { text-decoration: line-through; color: var(--color-text-muted); }
+.staples-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }

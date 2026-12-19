@@ -1,7 +1,8 @@
 // Supabase Edge Function: turns a shared link (and/or pasted caption text)
 // into a clean recipe: title, style, ingredients and steps.
 // Also estimates how many meal-prep servings the ingredients make; send
-// { mode: "estimate", ingredients: [...] } to get only that estimate.
+// { mode: "estimate", ingredients: [...] } to get only that estimate, or
+// { mode: "grocery", recipes: [{ title, ingredients, scale }] } for a combined shopping list.
 //
 // Needs the secret ANTHROPIC_API_KEY (Supabase dashboard -> Edge Functions -> Secrets).
 // Only signed-in users can call it: Supabase checks their login token first.
@@ -39,6 +40,21 @@ const RecipeSchema = z.object({
 });
 
 const EstimateSchema = z.object({ estimated_servings: estimatedServings });
+
+const SECTIONS = [
+  "Produce", "Meat & Seafood", "Dairy & Eggs", "Bakery", "Pantry", "Canned & Jarred",
+  "Spices & Seasonings", "Frozen", "Other",
+] as const;
+
+const GrocerySchema = z.object({
+  items: z.array(z.object({
+    name: z.string().describe("What to buy, plain and short, e.g. 'Boneless chicken thighs'."),
+    amount: z.string().describe("How much to buy in store-friendly units, e.g. '3.5 lb', '2 cans (15 oz)', '1 bunch'."),
+    section: z.enum(SECTIONS).describe("Store section."),
+    staple: z.boolean().describe("True for pantry staples most kitchens already have: salt, pepper, cooking oils, common dried spices, sugar, flour, soy sauce, vinegar and similar."),
+    for_meals: z.array(z.string()).describe("Titles of the recipes that use this item."),
+  })),
+});
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -150,17 +166,73 @@ ${list.join("\n")}
   }
 }
 
+interface GroceryRecipe { title: string; ingredients: string[]; scale: number }
+
+/** Grocery mode: one combined, scaled shopping list for several recipes. */
+async function grocery(recipes: GroceryRecipe[]) {
+  const list = recipes
+    .filter((r) => r && typeof r.title === "string" && Array.isArray(r.ingredients))
+    .slice(0, 30)
+    .map((r) => ({
+      title: r.title.slice(0, 200),
+      scale: Number.isFinite(r.scale) && r.scale > 0 && r.scale <= 20 ? Math.round(r.scale * 100) / 100 : 1,
+      ingredients: r.ingredients.filter((i) => typeof i === "string" && i.trim()).map((i) => i.trim().slice(0, 300)).slice(0, 80),
+    }))
+    .filter((r) => r.ingredients.length);
+  if (!list.length) return json({ items: [] });
+
+  const material = list
+    .map((r) => `## ${r.title} (make ${r.scale}x the recipe)\n${r.ingredients.map((i) => `- ${i}`).join("\n")}`)
+    .join("\n\n");
+  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  try {
+    const response = await client.beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      // If the model declines a request, the API retries it on a fallback model.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(GrocerySchema) },
+      messages: [{
+        role: "user",
+        content: `Make one grocery shopping list for cooking all of these recipes this week.
+
+Rules:
+- Multiply each recipe's amounts by its "make Nx" factor.
+- Combine the same ingredient across recipes into one item with the total amount (e.g. chicken thighs in two recipes -> one item). Convert units so they add up.
+- Give amounts the way a store sells them, rounded up to a sensible purchase: '3.5 lb', '2 cans (15 oz)', '1 bunch', '1 dozen'. Keep the total in brackets when helpful, e.g. '2 cans (about 3 cups)'.
+- Leave out water. Keep optional ingredients, adding "(optional)" to the name.
+- Mark pantry staples with staple = true; still include them.
+- for_meals lists the recipe titles exactly as given.
+
+<recipes>
+${material}
+</recipes>`,
+      }],
+    });
+    if (response.stop_reason === "refusal" || !response.parsed_output) {
+      return json({ error: "Couldn't build the grocery list this time. Try again." }, 502);
+    }
+    return json({ items: response.parsed_output.items });
+  } catch (e) {
+    return apiError(e);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
 
-  let body: { url?: string; text?: string; styles?: string[]; mode?: string; ingredients?: string[] };
+  let body: {
+    url?: string; text?: string; styles?: string[]; mode?: string; ingredients?: string[]; recipes?: GroceryRecipe[];
+  };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Send JSON: { url, text }" }, 400);
   }
   if (body.mode === "estimate") return estimate(Array.isArray(body.ingredients) ? body.ingredients : []);
+  if (body.mode === "grocery") return grocery(Array.isArray(body.recipes) ? body.recipes : []);
   const url = (body.url ?? "").trim();
   const pasted = (body.text ?? "").trim();
   if (!url && !pasted) return json({ error: "Add a link or paste the recipe text." }, 400);

@@ -5,6 +5,7 @@ export interface Household {
   name: string
   invite_code: string
   created_by: string | null
+  shop_day: number // 0 = Sunday ... 6 = Saturday
 }
 
 export interface Profile {
@@ -70,4 +71,30 @@ export interface PlanEntry {
   added_by: string | null
   created_at: string
   batch?: (Pick<Batch, 'id' | 'servings' | 'recipe_id'> & { recipe: RecipeSummary | null }) | null
+}
+
+export interface GroceryList {
+  id: string
+  household_id: string
+  trip_date: string // the shopping day, YYYY-MM-DD
+  covers_to: string // last day of meals this trip covers
+  plan_signature: string | null
+  built_at: string
+}
+
+export interface GroceryItem {
+  id: string
+  household_id: string
+  list_id: string
+  name: string
+  amount: string | null
+  section: string
+  for_meals: string[]
+  is_staple: boolean
+  manual: boolean
+  is_new: boolean
+  checked: boolean
+  checked_by: string | null
+  sort: number
+  created_at: string
 }
