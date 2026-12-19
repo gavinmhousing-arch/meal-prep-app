@@ -30,6 +30,10 @@ everything else redeploys the app. Database changes are not automatic: the owner
 - `src/theme.css`: all colors, fonts, radius and spacing. Restyle here. `src/app.css` holds layout and components.
 - `src/App.tsx`: routes (HashRouter, so links look like `#/meals/new`). `src/features/registry.ts`: bottom tabs.
 - `src/features/meals/`: list (grouped by style, search, favorites), add/edit form (`MealForm.tsx`), detail, data API.
+  `servings.ts`: **estimated servings** (meal-prep containers the ingredients make: ~5–6 oz cooked protein + carbs/veg,
+  ~500–650 cal), stored as `recipes.est_servings` with `est_servings_basis` (the ingredient list it came from). Shown beside
+  the recipe's stated servings on cards, the meal page and the planner, and used as the default batch servings. New
+  meals and changed ingredients are re-estimated on the meal page; the list offers "Estimate all" for meals without one.
 - `src/features/plan/`: weekly meal plan built on **batches** (one cook of a recipe, with servings, for a week).
   `MealPlan.tsx`: "This week's meals" (the week's batches, how many meals each makes, how many are placed) with
   **Plan my week**, then Sun–Sat days with Lunch/Dinner (`?week=YYYY-MM-DD`). `planner.ts`: pure placement logic
@@ -50,13 +54,13 @@ everything else redeploys the app. Database changes are not automatic: the owner
   (`recipe_id`, `servings` made) and `meal_plan_entries` (`plan_date`, `slot` lunch/dinner, `batch_id` or free-text `label`,
   unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
   `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries). `005_cook_day.sql`: `meal_batches.cook_date`
-  (null = automatic) and `fridge_days` (default 3, 1–7).
+  (null = automatic) and `fridge_days` (default 3, 1–7). `006_servings_estimate.sql`: `recipes.est_servings`, `est_servings_basis`.
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
-  `fallbacks: "default"`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
-- Tests: `deno test supabase/functions/extract-recipe/sources_test.ts`. App checks: `npx tsc -b`, `npm run build`.
+  `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
+- Tests: `deno test supabase/functions/extract-recipe/sources_test.ts` (Deno runs via `npx -y deno`; also `deno check index.ts`). App checks: `npx tsc -b`, `npm run build`.
 
 ## Lessons learned (problems already hit and fixed)
 

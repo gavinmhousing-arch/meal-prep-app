@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
 import type { Recipe, RecipeDraft } from '../../lib/types'
+import { basisOf } from './servings'
 
 export async function listRecipes(): Promise<Recipe[]> {
   const { data, error } = await supabase.from('recipes').select('*').order('created_at', { ascending: false })
@@ -40,6 +41,26 @@ export async function deleteRecipe(id: string): Promise<void> {
   if (error) throw error
 }
 
+/** Asks the recipe reader how many meal-prep servings an ingredient list makes. */
+export async function estimateServings(ingredients: string[]): Promise<number | null> {
+  const { data, error } = await supabase.functions.invoke('extract-recipe', { body: { mode: 'estimate', ingredients } })
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null)
+      throw new Error(body?.error ?? 'Couldn’t estimate servings. Try again.')
+    }
+    throw new Error("Couldn't reach the recipe reader. Check your connection and try again.")
+  }
+  const n = (data as { estimated_servings: number | null }).estimated_servings
+  return typeof n === 'number' && n >= 1 && n <= 200 ? n : null
+}
+
+/** Estimates servings from the recipe's current ingredients and saves the result. */
+export async function refreshEstimate(r: Recipe): Promise<Recipe> {
+  const n = await estimateServings(r.ingredients)
+  return updateRecipe(r.id, { est_servings: n, est_servings_basis: basisOf(r.ingredients) })
+}
+
 export interface ExtractResult {
   has_recipe: boolean
   platform: Recipe['platform']
@@ -53,6 +74,7 @@ export interface ExtractResult {
   servings: string | null
   prep_time: string | null
   raw_text: string | null
+  estimated_servings?: number | null
   warnings: string[]
 }
 

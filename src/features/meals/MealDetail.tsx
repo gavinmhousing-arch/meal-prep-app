@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Recipe } from '../../lib/types'
-import { deleteRecipe, getRecipe, updateRecipe } from './api'
+import { deleteRecipe, getRecipe, refreshEstimate, updateRecipe } from './api'
+import { estLabel, needsEstimate } from './servings'
 import { PLATFORM_LABEL } from './styles'
 
 export default function MealDetail() {
@@ -13,9 +14,32 @@ export default function MealDetail() {
   const [recipe, setRecipe] = useState<Recipe | null | undefined>(undefined)
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [error, setError] = useState<string | null>(null)
+  const [estimating, setEstimating] = useState(false)
+  const [estimateError, setEstimateError] = useState<string | null>(null)
+  const location = useLocation()
+  const askedToEstimate = Boolean((location.state as { estimate?: boolean } | null)?.estimate)
+
+  async function estimate(r: Recipe) {
+    setEstimating(true)
+    setEstimateError(null)
+    try {
+      setRecipe(await refreshEstimate(r))
+    } catch (e) {
+      setEstimateError((e as Error).message)
+    }
+    setEstimating(false)
+  }
 
   useEffect(() => {
-    if (id) getRecipe(id).then(setRecipe).catch((e) => setError(e.message))
+    if (!id) return
+    getRecipe(id)
+      .then((r) => {
+        setRecipe(r)
+        // Just saved with new or changed ingredients: estimate servings again.
+        if (r && askedToEstimate && needsEstimate(r)) estimate(r)
+      })
+      .catch((e) => setError(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
   if (error) return <div className="app"><div className="notice error">{error}</div></div>
@@ -72,9 +96,19 @@ export default function MealDetail() {
         <h1>{recipe.title}</h1>
         <div className="row wrap">
           <span className="tag">{recipe.style}</span>
-          {recipe.servings && <span className="muted small">🍽 {recipe.servings}</span>}
+          {recipe.servings && <span className="muted small">🍽 Recipe says {recipe.servings}</span>}
+          {recipe.est_servings && !estimating && (
+            <span className="small est-servings">{estLabel(recipe.est_servings)} meal-prep servings (est.)</span>
+          )}
+          {estimating && <span className="small muted"><span className="spinner" style={{ width: 12, height: 12 }} /> Estimating servings…</span>}
           {recipe.prep_time && <span className="muted small">⏱ {recipe.prep_time}</span>}
         </div>
+        {!estimating && needsEstimate(recipe) && (
+          <button className="btn ghost small" style={{ padding: '4px 0' }} onClick={() => estimate(recipe)}>
+            {recipe.est_servings ? 'Ingredients changed: estimate servings again' : 'Estimate servings from the ingredients'}
+          </button>
+        )}
+        {estimateError && <div className="notice error">{estimateError}</div>}
         <p className="small muted" style={{ marginTop: 8 }}>
           {PLATFORM_LABEL[recipe.platform]}{recipe.author ? ` · ${recipe.author}` : ''}{addedBy ? ` · saved by ${addedBy}` : ''}
         </p>

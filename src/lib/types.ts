@@ -31,6 +31,8 @@ export interface Recipe {
   notes: string | null
   raw_text: string | null
   favorite: boolean
+  est_servings: number | null // meal-prep servings estimated from the ingredients
+  est_servings_basis: string | null // the ingredient list that estimate was made from
   created_at: string
   updated_at: string
 }
@@ -39,7 +41,7 @@ export type RecipeDraft = Omit<Recipe, 'id' | 'household_id' | 'added_by' | 'cre
 
 export type MealSlot = 'lunch' | 'dinner'
 
-export type RecipeSummary = Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url'>
+export type RecipeSummary = Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url' | 'est_servings'>
 
 /** One cook of a saved recipe. It can cover several lunches and dinners. */
 export interface Batch {

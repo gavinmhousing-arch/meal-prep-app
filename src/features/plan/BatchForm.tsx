@@ -4,17 +4,13 @@ import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
+import { defaultServings, estLabel } from '../meals/servings'
 import { createBatch, deleteBatch, getBatch, updateBatch } from './api'
 import { dayLabel, isISODate, shortMeal, today, weekLabel, weekStart } from './dates'
 import { mealsLabel } from './MealPlan'
 import { mealsFor } from './planner'
 import { autoCookDate, batchStorage } from './storage'
 
-/** "4 servings" → "4" */
-function servingsFromRecipe(r: Recipe | undefined): string {
-  const m = r?.servings?.match(/\d+/)
-  return m && Number(m[0]) >= 1 && Number(m[0]) <= 200 ? m[0] : ''
-}
 
 /** Add a meal to "This week's meals" (/plan/batch/new?week=), or change one (/plan/batch/:id). */
 export default function BatchForm() {
@@ -137,6 +133,11 @@ export default function BatchForm() {
               value={servings}
               onChange={(e) => setServings(e.target.value)}
             />
+            {recipe.est_servings && (
+              <p className="small est-servings" style={{ margin: '6px 0 0' }}>
+                Estimated from the ingredients: {estLabel(recipe.est_servings)} meal-prep servings.
+              </p>
+            )}
             {servingsValue && (
               <p className="small muted" style={{ margin: '6px 0 0' }}>
                 {meals > 0
@@ -217,13 +218,15 @@ export default function BatchForm() {
                     className="plan-item"
                     onClick={() => {
                       setRecipeId(r.id)
-                      setServings(servingsFromRecipe(r))
+                      setServings(defaultServings(r))
                     }}
                   >
                     <Thumb src={r.thumbnail_url} style={r.style} className="plan-thumb" />
                     <div className="grow">
                       <div className="plan-item-title">{r.favorite ? '★ ' : ''}{r.title}</div>
-                      <div className="small muted">{r.style}{r.servings ? ` · ${r.servings}` : ''}</div>
+                      <div className="small muted">
+                        {r.style}{r.est_servings ? ` · ${estLabel(r.est_servings)} servings (est.)` : r.servings ? ` · ${r.servings}` : ''}
+                      </div>
                     </div>
                   </button>
                 ))}

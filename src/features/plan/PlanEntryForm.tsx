@@ -4,6 +4,7 @@ import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, MealSlot, PlanEntry, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
+import { defaultServings, estLabel } from '../meals/servings'
 import {
   addPlanEntry, createBatch, deletePlanEntry, getPlanEntry, listBatches, listBatchesForWeeks, setBatchServings, updatePlanEntry,
 } from './api'
@@ -15,11 +16,6 @@ const QUICK_TEXT = ['Leftovers', 'Eat out', 'Takeout', 'Skip']
 /** What the meal is: part of a batch you're already making, a new batch of a recipe, or nothing picked yet. */
 type Choice = { kind: 'batch'; batchId: string } | { kind: 'new'; recipeId: string } | null
 
-/** "4 servings" → 4 */
-function servingsFromRecipe(r: Recipe | undefined): string {
-  const m = r?.servings?.match(/\d+/)
-  return m && Number(m[0]) >= 1 && Number(m[0]) <= 200 ? m[0] : ''
-}
 
 /**
  * Add a meal to the plan, or change/remove one already planned.
@@ -104,7 +100,7 @@ export default function PlanEntryForm() {
 
   // A new batch starts with the recipe's own servings.
   useEffect(() => {
-    if (choice?.kind === 'new' && chosenRecipe) setServings(servingsFromRecipe(chosenRecipe))
+    if (choice?.kind === 'new' && chosenRecipe) setServings(defaultServings(chosenRecipe))
   }, [choice, chosenRecipe])
 
   const matches = useMemo(() => {
@@ -177,6 +173,11 @@ export default function PlanEntryForm() {
         value={servings}
         onChange={(e) => setServings(e.target.value)}
       />
+      {(chosenBatch?.recipe?.est_servings ?? chosenRecipe?.est_servings) && (
+        <p className="small est-servings" style={{ margin: '6px 0 0' }}>
+          Estimated from the ingredients: {estLabel((chosenBatch?.recipe?.est_servings ?? chosenRecipe?.est_servings)!)} meal-prep servings.
+        </p>
+      )}
       {chosenBatch && otherMeals.length > 0 && (
         <p className="small muted" style={{ margin: '6px 0 0' }}>
           This batch also covers {otherMeals.map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}. Changing servings changes it for all of them.
@@ -301,7 +302,9 @@ export default function PlanEntryForm() {
                         <Thumb src={r.thumbnail_url} style={r.style} className="plan-thumb" />
                         <div className="grow">
                           <div className="plan-item-title">{r.favorite ? '★ ' : ''}{r.title}</div>
-                          <div className="small muted">{r.style}{r.servings ? ` · ${r.servings}` : ''}</div>
+                          <div className="small muted">
+                            {r.style}{r.est_servings ? ` · ${estLabel(r.est_servings)} servings (est.)` : r.servings ? ` · ${r.servings}` : ''}
+                          </div>
                         </div>
                       </button>
                     ))}

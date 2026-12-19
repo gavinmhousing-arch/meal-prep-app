@@ -173,3 +173,4 @@ a.batch-row { text-decoration: none; color: inherit; align-items: center; }
 .reminder.thaw { background: var(--color-primary-soft); }
 .frozen { color: #2f78b7; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .frozen { color: #7fb8ec; } }
+.est-servings { color: var(--color-primary); font-weight: 600; }

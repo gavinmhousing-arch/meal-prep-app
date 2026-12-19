@@ -2,7 +2,7 @@ import { supabase } from '../../lib/supabase'
 import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
 import { byMealTime } from './dates'
 
-const RECIPE = 'recipe:recipes(id, title, style, thumbnail_url)'
+const RECIPE = 'recipe:recipes(id, title, style, thumbnail_url, est_servings)'
 const ENTRY = `*, batch:meal_batches(id, servings, recipe_id, ${RECIPE})`
 const BATCH = `*, ${RECIPE}, entries:meal_plan_entries(id, plan_date, slot)`
 

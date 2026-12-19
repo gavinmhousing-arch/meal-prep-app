@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../lib/session'
 import type { Recipe, RecipeDraft } from '../../lib/types'
 import { createRecipe, extractRecipe, findBySourceUrl, getRecipe, listRecipes, updateRecipe } from './api'
+import { basisOf } from './servings'
 import { DEFAULT_STYLES, PLATFORM_LABEL, findUrl } from './styles'
 
 const EMPTY: RecipeDraft = {
@@ -19,6 +20,8 @@ const EMPTY: RecipeDraft = {
   notes: null,
   raw_text: null,
   favorite: false,
+  est_servings: null,
+  est_servings_basis: null,
 }
 
 function ListEditor({ label, items, onChange, multiline, placeholder }: {
@@ -130,6 +133,8 @@ export default function MealForm() {
         servings: r.servings,
         prep_time: r.prep_time,
         raw_text: r.raw_text,
+        est_servings: r.estimated_servings ?? null,
+        est_servings_basis: r.estimated_servings ? basisOf(r.ingredients) : null,
       })
       setWarnings(r.warnings ?? [])
       setStep('details')
@@ -169,7 +174,10 @@ export default function MealForm() {
     }
     try {
       const saved = id ? await updateRecipe(id, clean) : await createRecipe(household.id, clean)
-      navigate(`/meals/${saved.id}`, { replace: true })
+      // A new meal, or one whose ingredients changed since its estimate, gets a fresh one on its page.
+      const reestimate = clean.ingredients.length > 0 && clean.est_servings_basis !== basisOf(clean.ingredients) &&
+        (!id || clean.est_servings_basis !== null)
+      navigate(`/meals/${saved.id}`, { replace: true, state: { estimate: reestimate } })
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)

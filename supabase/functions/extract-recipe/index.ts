@@ -1,5 +1,7 @@
 // Supabase Edge Function: turns a shared link (and/or pasted caption text)
 // into a clean recipe: title, style, ingredients and steps.
+// Also estimates how many meal-prep servings the ingredients make; send
+// { mode: "estimate", ingredients: [...] } to get only that estimate.
 //
 // Needs the secret ANTHROPIC_API_KEY (Supabase dashboard -> Edge Functions -> Secrets).
 // Only signed-in users can call it: Supabase checks their login token first.
@@ -17,6 +19,14 @@ const DEFAULT_STYLES = [
   "Roast", "Stir Fry", "Bowls", "Soups & Stews", "Salads", "Breakfast", "Snacks", "Dessert",
 ];
 
+const SERVING = "one meal-prep container: a filling adult meal of about 5-6 oz (150-170 g) cooked protein " +
+  "plus a normal portion of carbs and vegetables, roughly 500-650 calories";
+
+const estimatedServings = z.number().int().nullable().describe(
+  `How many servings the ingredient amounts make, where one serving is ${SERVING}. ` +
+    "Work it out from the amounts, not from any servings number the recipe states. Null if the amounts are too vague to estimate.",
+);
+
 const RecipeSchema = z.object({
   has_recipe: z.boolean().describe("True if the text contains at least an ingredient list or cooking steps."),
   title: z.string().describe("Short, clear meal name, e.g. 'Chicken Burrito Bowls'. No hashtags or emojis."),
@@ -25,7 +35,10 @@ const RecipeSchema = z.object({
   instructions: z.array(z.string()).describe("Cooking steps in order, one step per item, without numbering."),
   servings: z.string().nullable().describe("Servings or number of meal-prep containers, if stated."),
   prep_time: z.string().nullable().describe("Total or prep/cook time, if stated."),
+  estimated_servings: estimatedServings,
 });
+
+const EstimateSchema = z.object({ estimated_servings: estimatedServings });
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -88,22 +101,66 @@ Rules:
 - Keep amounts and units exactly as written. Tidy wording and fix obvious typos only.
 - For style, pick the best fit from this list: ${styles.join(", ")}. Only if none fits, give a new short label (1-2 words, Title Case).
 - If the material has no recipe at all, set has_recipe to false but still give the best title and style you can.
+- For estimated_servings, estimate from the ingredient amounts how many servings the recipe makes, where one serving is ${SERVING}. This can differ from the servings the recipe states.
 
 <material>
 ${parts.join("\n\n")}
 </material>`;
 }
 
+function apiError(e: unknown) {
+  if (e instanceof Anthropic.AuthenticationError) {
+    return json({ error: "The app's AI key is missing or wrong. Check ANTHROPIC_API_KEY in Supabase." }, 500);
+  }
+  if (e instanceof Anthropic.RateLimitError) {
+    return json({ error: "Too many requests right now. Try again in a minute." }, 429);
+  }
+  if (e instanceof Anthropic.APIError) {
+    return json({ error: `AI request failed (${e.status}). Try again.` }, 502);
+  }
+  return json({ error: `Something went wrong: ${(e as Error).message}` }, 500);
+}
+
+/** Estimate-only mode: how many meal-prep servings an ingredient list makes. */
+async function estimate(ingredients: string[]) {
+  const list = ingredients.filter((i) => typeof i === "string" && i.trim()).map((i) => i.trim().slice(0, 300)).slice(0, 80);
+  if (!list.length) return json({ estimated_servings: null });
+  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  try {
+    const response = await client.beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      // If the model declines a request, the API retries it on a fallback model.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(EstimateSchema) },
+      messages: [{
+        role: "user",
+        content: `Estimate how many servings this ingredient list makes, where one serving is ${SERVING}.
+
+<ingredients>
+${list.join("\n")}
+</ingredients>`,
+      }],
+    });
+    if (response.stop_reason === "refusal" || !response.parsed_output) return json({ estimated_servings: null });
+    return json({ estimated_servings: response.parsed_output.estimated_servings });
+  } catch (e) {
+    return apiError(e);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
 
-  let body: { url?: string; text?: string; styles?: string[] };
+  let body: { url?: string; text?: string; styles?: string[]; mode?: string; ingredients?: string[] };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Send JSON: { url, text }" }, 400);
   }
+  if (body.mode === "estimate") return estimate(Array.isArray(body.ingredients) ? body.ingredients : []);
   const url = (body.url ?? "").trim();
   const pasted = (body.text ?? "").trim();
   if (!url && !pasted) return json({ error: "Add a link or paste the recipe text." }, 400);
@@ -147,6 +204,7 @@ Deno.serve(async (req) => {
       instructions: [],
       servings: null,
       prep_time: null,
+      estimated_servings: null,
       warnings,
     });
   }
@@ -174,6 +232,7 @@ Deno.serve(async (req) => {
         instructions: [],
         servings: null,
         prep_time: null,
+        estimated_servings: null,
         warnings,
       });
     }
@@ -186,15 +245,6 @@ Deno.serve(async (req) => {
     }
     return json({ ...base, ...r, warnings });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) {
-      return json({ error: "The app's AI key is missing or wrong. Check ANTHROPIC_API_KEY in Supabase." }, 500);
-    }
-    if (e instanceof Anthropic.RateLimitError) {
-      return json({ error: "Too many requests right now. Try again in a minute." }, 429);
-    }
-    if (e instanceof Anthropic.APIError) {
-      return json({ error: `AI request failed (${e.status}). Try again.` }, 502);
-    }
-    return json({ error: `Something went wrong: ${(e as Error).message}` }, 500);
+    return apiError(e);
   }
 });

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
+import { estLabel } from '../meals/servings'
 import { applyPlan, listBatchesForWeeks, listPlan } from './api'
 import { addDays, dayLabel, isISODate, shortMeal, today, weekDays, weekLabel, weekStart } from './dates'
 import { mealsFor, planWeek } from './planner'
@@ -150,6 +151,7 @@ export default function MealPlan() {
                   <div className="plan-item-title">{b.recipe?.title ?? 'Meal'}</div>
                   <div className="small muted">
                     {b.servings ? `${b.servings} servings · ${mealsLabel(wanted)}` : 'Servings not set'}
+                    {b.recipe?.est_servings ? ` · recipe makes ${estLabel(b.recipe.est_servings)} (est.)` : ''}
                     {placed > 0 && ` · on ${shortMealsList(b)}`}
                   </div>
                   {b.servings && placed < wanted && <div className="small batch-status">{wanted - placed} not on the plan yet</div>}
