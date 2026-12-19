@@ -4,6 +4,7 @@ import HouseholdSetup from './features/household/HouseholdSetup'
 import MealDetail from './features/meals/MealDetail'
 import MealForm from './features/meals/MealForm'
 import MealsList from './features/meals/MealsList'
+import BatchForm from './features/plan/BatchForm'
 import MealPlan from './features/plan/MealPlan'
 import PlanEntryForm from './features/plan/PlanEntryForm'
 import { sections } from './features/registry'
@@ -44,6 +45,8 @@ function Shell() {
         <Route path="/plan" element={<MealPlan />} />
         <Route path="/plan/add" element={<PlanEntryForm />} />
         <Route path="/plan/entry/:id" element={<PlanEntryForm />} />
+        <Route path="/plan/batch/new" element={<BatchForm />} />
+        <Route path="/plan/batch/:id" element={<BatchForm />} />
         {/* New sections go here, e.g. <Route path="/grocery" element={<GroceryList />} /> */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

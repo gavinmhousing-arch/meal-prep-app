@@ -34,22 +34,26 @@ export async function listBatches(ids: string[]): Promise<Batch[]> {
   return batches.sort((a, b) => (a.entries?.[0]?.plan_date ?? '').localeCompare(b.entries?.[0]?.plan_date ?? ''))
 }
 
-/** Batches that cover at least one meal between `from` and `to`. */
-export async function listBatchesBetween(from: string, to: string): Promise<Batch[]> {
-  const { data, error } = await supabase
-    .from('meal_plan_entries')
-    .select('batch_id')
-    .not('batch_id', 'is', null)
-    .gte('plan_date', from)
-    .lte('plan_date', to)
-  if (error) throw error
-  return listBatches(Array.from(new Set(data.map((r) => r.batch_id as string))))
-}
-
-export async function createBatch(householdId: string, recipeId: string, servings: number | null): Promise<string> {
+/** Batches cooked for weeks starting between `fromWeek` and `toWeek` (Sundays), plus any extra ids. */
+export async function listBatchesForWeeks(fromWeek: string, toWeek: string, extraIds: string[] = []): Promise<Batch[]> {
   const { data, error } = await supabase
     .from('meal_batches')
-    .insert({ household_id: householdId, recipe_id: recipeId, servings })
+    .select('id')
+    .gte('week_start', fromWeek)
+    .lte('week_start', toWeek)
+  if (error) throw error
+  return listBatches(Array.from(new Set([...data.map((r) => r.id as string), ...extraIds])))
+}
+
+export async function getBatch(id: string): Promise<Batch | null> {
+  const [b] = await listBatches([id])
+  return b ?? null
+}
+
+export async function createBatch(householdId: string, recipeId: string, servings: number | null, weekStart: string): Promise<string> {
+  const { data, error } = await supabase
+    .from('meal_batches')
+    .insert({ household_id: householdId, recipe_id: recipeId, servings, week_start: weekStart })
     .select('id')
     .single()
   if (error) throw error
@@ -58,6 +62,12 @@ export async function createBatch(householdId: string, recipeId: string, serving
 
 export async function setBatchServings(id: string, servings: number | null): Promise<void> {
   const { error } = await supabase.from('meal_batches').update({ servings }).eq('id', id)
+  if (error) throw error
+}
+
+/** Removes a batch and every meal it covers. */
+export async function deleteBatch(id: string): Promise<void> {
+  const { error } = await supabase.from('meal_batches').delete().eq('id', id)
   if (error) throw error
 }
 
@@ -73,13 +83,31 @@ export async function addPlanEntry(householdId: string, draft: PlanDraft): Promi
   if (error) throw error
 }
 
+/** A change made by hand, so "Plan my week" leaves it alone afterwards. */
 export async function updatePlanEntry(id: string, draft: PlanDraft): Promise<void> {
-  const { error } = await supabase.from('meal_plan_entries').update(draft).eq('id', id)
+  const { error } = await supabase.from('meal_plan_entries').update({ ...draft, auto: false }).eq('id', id)
   if (error) throw error
 }
 
-/** Removes a planned meal. Its batch is removed too once it covers no meals (done by the database). */
+/** Removes a planned meal. Its batch stays on the week's meals. */
 export async function deletePlanEntry(id: string): Promise<void> {
   const { error } = await supabase.from('meal_plan_entries').delete().eq('id', id)
   if (error) throw error
+}
+
+/** Saves what "Plan my week" worked out: clears its old placements, adds the new ones. */
+export async function applyPlan(
+  householdId: string,
+  remove: string[],
+  add: { plan_date: string; slot: MealSlot; batch_id: string }[],
+): Promise<void> {
+  if (remove.length) {
+    const { error } = await supabase.from('meal_plan_entries').delete().in('id', remove)
+    if (error) throw error
+  }
+  if (add.length) {
+    const rows = add.map((a) => ({ ...a, household_id: householdId, auto: true, label: null }))
+    const { error } = await supabase.from('meal_plan_entries').insert(rows)
+    if (error) throw error
+  }
 }

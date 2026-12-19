@@ -5,7 +5,7 @@ import { useSession } from '../../lib/session'
 import type { Batch, MealSlot, PlanEntry, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
 import {
-  addPlanEntry, createBatch, deletePlanEntry, getPlanEntry, listBatches, listBatchesBetween, setBatchServings, updatePlanEntry,
+  addPlanEntry, createBatch, deletePlanEntry, getPlanEntry, listBatches, listBatchesForWeeks, setBatchServings, updatePlanEntry,
 } from './api'
 import { addDays, isISODate, shortMeal, today, weekStart } from './dates'
 import { mealsLabel, SLOTS } from './MealPlan'
@@ -81,11 +81,11 @@ export default function PlanEntryForm() {
       .finally(() => setLoadingEntry(false))
   }, [id])
 
-  // Batches you're making within a week either side of the chosen day.
+  // Batches cooked for this week or last week.
   useEffect(() => {
     if (!isISODate(date)) return
     let current = true
-    listBatchesBetween(addDays(date, -7), addDays(date, 7))
+    listBatchesForWeeks(addDays(weekStart(date), -7), weekStart(date))
       .then((b) => current && setNearby(b))
       .catch(() => current && setNearby([]))
     return () => {
@@ -133,7 +133,7 @@ export default function PlanEntryForm() {
     try {
       let batchId: string | null = null
       if (mode === 'recipe' && choice?.kind === 'new') {
-        batchId = await createBatch(household.id, choice.recipeId, servingsValue)
+        batchId = await createBatch(household.id, choice.recipeId, servingsValue, weekStart(date))
       } else if (mode === 'recipe' && choice?.kind === 'batch') {
         batchId = choice.batchId
         if (servingsValue !== (chosenBatch?.servings ?? null)) await setBatchServings(batchId, servingsValue)
@@ -244,7 +244,9 @@ export default function PlanEntryForm() {
             </div>
             {sameRecipeBatch && (
               <div className="notice warn">
-                You’re already making this for {(sameRecipeBatch.entries ?? []).map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}.{' '}
+                You’re already making this{sameRecipeBatch.entries?.length
+                  ? ` for ${sameRecipeBatch.entries.map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}`
+                  : ' this week'}.{' '}
                 <button className="btn ghost" style={{ padding: 0 }} onClick={() => pickBatch(sameRecipeBatch)}>Use that batch</button>
               </div>
             )}
@@ -265,8 +267,10 @@ export default function PlanEntryForm() {
                       <div className="grow">
                         <div className="plan-item-title">{b.recipe!.title}</div>
                         <div className="small muted">
-                          {b.servings ? `${b.servings} servings · ` : ''}{mealsLabel(b.entries?.length ?? 0)}:{' '}
-                          {(b.entries ?? []).map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}
+                          {b.servings ? `${b.servings} servings · ` : ''}
+                          {b.entries?.length
+                            ? `${mealsLabel(b.entries.length)}: ${b.entries.map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}`
+                            : 'not on the plan yet'}
                         </div>
                       </div>
                     </button>

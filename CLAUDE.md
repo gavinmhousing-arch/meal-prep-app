@@ -30,19 +30,23 @@ everything else redeploys the app. Database changes are not automatic: the owner
 - `src/theme.css`: all colors, fonts, radius and spacing. Restyle here. `src/app.css` holds layout and components.
 - `src/App.tsx`: routes (HashRouter, so links look like `#/meals/new`). `src/features/registry.ts`: bottom tabs.
 - `src/features/meals/`: list (grouped by style, search, favorites), add/edit form (`MealForm.tsx`), detail, data API.
-- `src/features/plan/`: weekly meal plan built on **batches** (one cook of a recipe covering any lunches/dinners).
-  `MealPlan.tsx` (Sun–Sat week, Lunch/Dinner, "Cooking this week" batch list, `?week=YYYY-MM-DD`),
-  `PlanEntryForm.tsx` (add at `/plan/add?date=&slot=` or `?recipe=`, edit at `/plan/entry/:id`; use a batch planned within
-  ±7 days, cook a new batch with servings, or free text), `dates.ts` (local `YYYY-MM-DD` helpers), `api.ts`.
-  Meal detail has an "Add to meal plan" button.
+- `src/features/plan/`: weekly meal plan built on **batches** (one cook of a recipe, with servings, for a week).
+  `MealPlan.tsx`: "This week's meals" (the week's batches, how many meals each makes, how many are placed) with
+  **Plan my week**, then Sun–Sat days with Lunch/Dinner (`?week=YYYY-MM-DD`). `planner.ts`: pure placement logic
+  (meals per batch = floor(servings / household size); keeps hand-set entries and past days; replaces earlier `auto`
+  entries from today on; fills earliest free slots, avoiding the same batch back-to-back). `BatchForm.tsx`: add/edit a week's
+  meal (`/plan/batch/new?week=`, `/plan/batch/:id`). `PlanEntryForm.tsx`: one slot by hand (`/plan/add?date=&slot=` or `?recipe=`,
+  `/plan/entry/:id`); hand edits set `auto = false`. `dates.ts`, `api.ts`. Meal detail has "Add to meal plan".
 - `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
 - `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
 - `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
   RPCs `create_household`, `join_household`, `leave_household`; signup trigger; public `thumbnails` bucket.
   `002_grants.sql`: table grants (see Lessons learned). `003_meal_plan.sql`: tables `meal_batches`
   (`recipe_id`, `servings` made) and `meal_plan_entries` (`plan_date`, `slot` lunch/dinner, `batch_id` or free-text `label`,
-  unused-for-now `calories_per_person`); a trigger deletes a batch once it covers no meals; household RLS and grants.
-  Tested locally against Postgres 16 with a stub `auth` schema (RLS, constraints, trigger).
+  unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
+  `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries).
+  SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
+  `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
   `fallbacks: "default"`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
@@ -95,7 +99,9 @@ Agreed with the owner (Dec 2026). The plan will show, for each meal, how much ea
 - **Batches**: a recipe cooked once (e.g. a big Sunday cook) covers any mix of lunches and dinners that week. A weeknight dinner is
   a batch covering one slot. The **user sets the servings made**; the app splits them across every meal and person by goal,
   and warns if short or over, with a one-tap fix ("1 serving short of your goals – make 5?").
-  The tables already fit this: batches + entries exist; later add per-person goal settings, recipe nutrition
+  **Step 1 is built** (Plan my week, 1 serving per person per meal). **Step 2** (owner agreed): once goals and recipe calories
+  exist, meals per batch come from portions, the planner suggests how many servings to cook, and flags which week's meal
+  needs "a little extra" when cooked. The tables already fit this: batches + entries exist; later add per-person goal settings, recipe nutrition
   (ingredient ↔ USDA match table) and food logs as new tables. Portions are computed, not stored.
 
 How to add a section: create `src/features/<name>/`, add routes in `src/App.tsx`, and uncomment or add a tab in

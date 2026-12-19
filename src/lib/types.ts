@@ -47,6 +47,7 @@ export interface Batch {
   household_id: string
   recipe_id: string
   servings: number | null // how many servings you make
+  week_start: string // the Sunday of the week it's cooked for
   created_at: string
   recipe?: RecipeSummary | null
   /** Every meal this batch covers. */
@@ -61,6 +62,7 @@ export interface PlanEntry {
   batch_id: string | null
   label: string | null // free text such as "Eat out", when there's no batch
   calories_per_person: number | null // for the future calorie tracker
+  auto: boolean // placed by "Plan my week" (re-planning may move it); false once added or changed by hand
   added_by: string | null
   created_at: string
   batch?: (Pick<Batch, 'id' | 'servings' | 'recipe_id'> & { recipe: RecipeSummary | null }) | null

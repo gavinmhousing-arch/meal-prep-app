@@ -16,8 +16,9 @@ You can do all of this in a web browser. It takes about 30 minutes, and you only
 2. Click **New project**. Name it `meal-prep`, pick a database password (save it somewhere), and choose the region nearest you. Wait about a minute for it to finish.
 3. Open **SQL Editor** → **New query**. Paste in everything from
    [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) and click **Run**. You should see "Success". Then do the same, one at a time and in order, with
-   [`supabase/migrations/002_grants.sql`](supabase/migrations/002_grants.sql) and
-   [`supabase/migrations/003_meal_plan.sql`](supabase/migrations/003_meal_plan.sql).
+   [`supabase/migrations/002_grants.sql`](supabase/migrations/002_grants.sql),
+   [`supabase/migrations/003_meal_plan.sql`](supabase/migrations/003_meal_plan.sql) and
+   [`supabase/migrations/004_week_meals.sql`](supabase/migrations/004_week_meals.sql).
 4. Open **Authentication** → **Sign In / Providers** → **Email**, turn **off** "Confirm email", and save.
    *(Only the two of you will use the app. With this off, sign-up works straight away without a confirmation email.)*
 5. Open **Authentication** → **URL Configuration** and set **Site URL** to

@@ -165,3 +165,6 @@ ol.steps li { padding: 6px 0 6px 4px; }
 .segmented button { flex: 1; font: inherit; font-weight: 600; font-size: 15px; border: none; border-radius: 7px; padding: 8px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .segmented button.active { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .batch-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--color-border); }
+a.batch-row { text-decoration: none; color: inherit; align-items: center; }
+.batch-status { color: var(--color-primary); font-weight: 600; }
+.batch-status.warn { color: var(--color-warning-text); }
