@@ -4,6 +4,7 @@ import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
+import { macroLine, perContainer, scaleMacros } from '../meals/macros'
 import { defaultServings, estLabel } from '../meals/servings'
 import { createBatch, deleteBatch, getBatch, updateBatch } from './api'
 import { dayLabel, isISODate, shortMeal, today, weekLabel, weekStart } from './dates'
@@ -62,6 +63,7 @@ export default function BatchForm() {
 
   const chosen = recipes?.find((r) => r.id === recipeId)
   const recipe = batch?.recipe ?? chosen ?? null
+  const container = recipe ? perContainer(recipe) : null
   const n = parseInt(servings, 10)
   const servingsValue = Number.isFinite(n) && n >= 1 && n <= 200 ? n : null
   const meals = mealsFor(servingsValue, people)
@@ -145,6 +147,20 @@ export default function BatchForm() {
                   : `Not quite enough for one meal for the ${people} of you.`}
                 {servingsValue % people ? ` ${servingsValue % people} serving left over.` : ''}
               </p>
+            )}
+            {container && (
+              <div className="macros" style={{ marginTop: 8 }}>
+                <div className="small"><b>Per serving{container.exact ? '' : ' (converted, est.)'}:</b> {macroLine(container.macros)}</div>
+                {servingsValue && servingsValue > 1 && (
+                  <div className="small muted">All {servingsValue} servings: {macroLine(scaleMacros(container.macros, servingsValue))}</div>
+                )}
+                {!container.exact && (
+                  <div className="small muted">
+                    The recipe's macros are for its own servings ({recipe.servings}); these are worked out for
+                    {' '}{estLabel(recipe.est_servings!)} meal-prep servings from the same food.
+                  </div>
+                )}
+              </div>
             )}
           </div>
           {batch?.entries && batch.entries.length > 0 && (

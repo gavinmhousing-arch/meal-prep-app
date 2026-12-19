@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
+import { macroLine, perContainer } from '../meals/macros'
 import { estLabel } from '../meals/servings'
 import { applyPlan, listBatchesForWeeks, listPlan } from './api'
 import { addDays, dayLabel, isISODate, shortMeal, today, weekDays, weekLabel, weekStart } from './dates'
@@ -144,6 +145,7 @@ export default function MealPlan() {
           {weekBatches.map((b) => {
             const placed = b.entries?.length ?? 0
             const wanted = mealsFor(b.servings, people)
+            const container = b.recipe ? perContainer(b.recipe) : null
             return (
               <Link key={b.id} to={`/plan/batch/${b.id}`} className="batch-row">
                 <Thumb src={b.recipe?.thumbnail_url ?? null} style={b.recipe?.style ?? ''} className="plan-thumb" />
@@ -154,6 +156,11 @@ export default function MealPlan() {
                     {b.recipe?.est_servings ? ` · recipe makes ${estLabel(b.recipe.est_servings)} (est.)` : ''}
                     {placed > 0 && ` · on ${shortMealsList(b)}`}
                   </div>
+                  {container && (
+                    <div className="small muted">
+                      Per serving{container.exact ? '' : ' (est.)'}: {macroLine(container.macros)}
+                    </div>
+                  )}
                   {b.servings && placed < wanted && <div className="small batch-status">{wanted - placed} not on the plan yet</div>}
                   {b.servings && placed > wanted && (
                     <div className="small batch-status warn">On {mealsLabel(placed)}, but only makes {mealsLabel(wanted)}</div>

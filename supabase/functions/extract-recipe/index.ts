@@ -40,6 +40,15 @@ const RecipeSchema = z.object({
   servings: z.string().nullable().describe("Servings or number of meal-prep containers, if stated."),
   prep_time: z.string().nullable().describe("Total or prep/cook time, if stated."),
   estimated_servings: estimatedServings,
+  macros: z.object({
+    calories: z.number().nullable(),
+    protein_g: z.number().nullable(),
+    carbs_g: z.number().nullable(),
+    fat_g: z.number().nullable(),
+  }).nullable().describe(
+    "Nutrition per ONE serving, only if the material states it (e.g. 'Macros per serving: 520 cal, 45P/50C/14F'). " +
+      "Null if not stated. Never estimate or calculate macros yourself.",
+  ),
 });
 
 // With photos: which photo shows the food, and what was hard to read.
@@ -173,6 +182,8 @@ Rules:
 - Keep amounts and units exactly as written. Tidy wording and fix obvious typos only.
 - For style, pick the best fit from this list: ${styles.join(", ")}. Only if none fits, give a new short label (1-2 words, Title Case).
 - If the material has no recipe at all, set has_recipe to false but still give the best title and style you can.
+- For macros, copy calories, protein, carbs and fat per serving only if the material states them. If it gives totals
+  for the whole recipe, divide by the recipe's stated servings. If it states none, set macros to null: never estimate them.
 - For estimated_servings, estimate from the ingredient amounts how many servings the recipe makes, where one serving is ${SERVING}. This can differ from the servings the recipe states.
 
 <material>
@@ -338,6 +349,7 @@ Deno.serve(async (req) => {
       servings: null,
       prep_time: null,
       estimated_servings: null,
+      macros: null,
       warnings,
     });
   }
@@ -375,6 +387,7 @@ Deno.serve(async (req) => {
         servings: null,
         prep_time: null,
         estimated_servings: null,
+        macros: null,
         warnings,
       });
     }

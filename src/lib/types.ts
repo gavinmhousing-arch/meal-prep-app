@@ -34,6 +34,11 @@ export interface Recipe {
   favorite: boolean
   est_servings: number | null // meal-prep servings estimated from the ingredients
   est_servings_basis: string | null // the ingredient list that estimate was made from
+  // Macros per serving as the recipe states them (see meals/macros.ts). Null = not given.
+  macro_calories: number | null
+  macro_protein: number | null
+  macro_carbs: number | null
+  macro_fat: number | null
   created_at: string
   updated_at: string
 }
@@ -42,7 +47,11 @@ export type RecipeDraft = Omit<Recipe, 'id' | 'household_id' | 'added_by' | 'cre
 
 export type MealSlot = 'lunch' | 'dinner'
 
-export type RecipeSummary = Pick<Recipe, 'id' | 'title' | 'style' | 'thumbnail_url' | 'est_servings'>
+export type RecipeSummary = Pick<
+  Recipe,
+  'id' | 'title' | 'style' | 'thumbnail_url' | 'est_servings' | 'servings' |
+  'macro_calories' | 'macro_protein' | 'macro_carbs' | 'macro_fat'
+>
 
 /** One cook of a saved recipe. It can cover several lunches and dinners. */
 export interface Batch {

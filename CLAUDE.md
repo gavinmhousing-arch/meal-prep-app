@@ -35,6 +35,12 @@ everything else redeploys the app. Database changes are not automatic: the owner
   The reader suggests which photo shows the dish; the user picks the meal picture (or none) on Check & save, and only
   that one is saved (reader's `picture` mode, `thumbnails` bucket). Page photos aren't kept. Unclear readings come back
   as "Check this: …" notes and "(?)" in the text.
+  **Macros** (`macros.ts`): `recipes.macro_calories/protein/carbs/fat` are per serving **exactly as the recipe states**
+  (the reader copies them only when stated, never estimates; editable on the form; blank = not given). The Meals tab
+  shows them unchanged. The plan works in meal-prep servings (containers): per container = per serving × the recipe's
+  stated servings ÷ `est_servings` (`perContainer`, marked "est." when converted); the batch screen also shows the whole
+  batch. The future calorie tracker multiplies per-container macros by the servings each person eats (owner's wish:
+  Meals tab stays constant, tracker shows what you actually eat). Groceries already scale with batch servings.
   `servings.ts`: **estimated servings** (meal-prep containers the ingredients make: ~5–6 oz cooked protein + carbs/veg,
   ~500–650 cal), stored as `recipes.est_servings` with `est_servings_basis` (the ingredient list it came from). Shown beside
   the recipe's stated servings on cards, the meal page and the planner, and used as the default batch servings. New
@@ -68,6 +74,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
   unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
   `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries). `005_cook_day.sql`: `meal_batches.cook_date`
   (null = automatic) and `fridge_days` (default 3, 1–7). `006_servings_estimate.sql`: `recipes.est_servings`, `est_servings_basis`.
+  `008_macros.sql`: `recipes.macro_calories` (int), `macro_protein/carbs/fat` (numeric, grams), per serving.
   `007_grocery.sql`: `households.shop_day`, tables `grocery_lists` (one per household + `trip_date`, with `plan_signature`)
   and `grocery_items` (section, `for_meals`, `is_staple`, `manual`, `is_new`, `checked`), added to the `supabase_realtime` publication.
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
@@ -114,7 +121,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 
 Agreed with the owner (Dec 2026). The plan will show, for each meal, how much each person eats to hit their goal.
 - **Shown as servings + calories** per person, e.g. "You: 1.5 servings (720 cal) · Wife: 0.75 (360 cal)".
-- **Recipe nutrition** comes from a food database (USDA FoodData Central): Claude parses each ingredient into a food + grams,
+- **Recipe nutrition**: macros stated by the recipe are already saved (`008_macros.sql`) and come first; otherwise from a food database (USDA FoodData Central): Claude parses each ingredient into a food + grams,
   picks a USDA match, and the user **confirms or fixes each match and amount**. No barcodes, creator macros or batch weighing for now.
 - **Daily target** = the person's calorie goal (from their goal: build muscle / lose fat / maintain), **higher on days with a
   planned workout** (more for build muscle).

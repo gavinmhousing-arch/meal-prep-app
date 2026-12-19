@@ -20,8 +20,9 @@ You can do all of this in a web browser. It takes about 30 minutes, and you only
    [`supabase/migrations/003_meal_plan.sql`](supabase/migrations/003_meal_plan.sql),
    [`supabase/migrations/004_week_meals.sql`](supabase/migrations/004_week_meals.sql),
    [`supabase/migrations/005_cook_day.sql`](supabase/migrations/005_cook_day.sql),
-   [`supabase/migrations/006_servings_estimate.sql`](supabase/migrations/006_servings_estimate.sql) and
-   [`supabase/migrations/007_grocery.sql`](supabase/migrations/007_grocery.sql).
+   [`supabase/migrations/006_servings_estimate.sql`](supabase/migrations/006_servings_estimate.sql),
+   [`supabase/migrations/007_grocery.sql`](supabase/migrations/007_grocery.sql) and
+   [`supabase/migrations/008_macros.sql`](supabase/migrations/008_macros.sql).
 4. Open **Authentication** → **Sign In / Providers** → **Email**, turn **off** "Confirm email", and save.
    *(Only the two of you will use the app. With this off, sign-up works straight away without a confirmation email.)*
 5. Open **Authentication** → **URL Configuration** and set **Site URL** to

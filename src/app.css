@@ -206,3 +206,10 @@ ul.grocery li.done .grocery-name, ul.grocery li.done .grocery-amount { text-deco
 .photo-tile.pick { cursor: pointer; }
 .photo-tile.pick.active { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary); }
 .photo-tile.none { color: var(--color-text-muted); font: inherit; font-size: 14px; }
+
+/* Macros */
+.macro-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
+.macro-grid input { padding-left: 8px; padding-right: 8px; }
+.macros { margin-top: 10px; }
+.macro-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.macro-chips span { background: var(--color-primary-soft); border-radius: var(--radius-small); padding: 4px 10px; font-size: 14px; }

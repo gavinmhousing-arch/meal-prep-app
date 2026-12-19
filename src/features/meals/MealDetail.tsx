@@ -4,6 +4,7 @@ import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Recipe } from '../../lib/types'
 import { deleteRecipe, getRecipe, refreshEstimate, updateRecipe } from './api'
+import { recipeMacros } from './macros'
 import { estLabel, needsEstimate } from './servings'
 import { PLATFORM_LABEL } from './styles'
 
@@ -76,6 +77,8 @@ export default function MealDetail() {
     })
   }
 
+  const macros = recipeMacros(recipe)
+
   return (
     <div className="app stack">
       <div className="page-header">
@@ -109,6 +112,19 @@ export default function MealDetail() {
           </button>
         )}
         {estimateError && <div className="notice error">{estimateError}</div>}
+        {macros ? (
+          <div className="macros">
+            <div className="small muted">Macros per serving{recipe.servings ? ` (recipe says ${recipe.servings})` : ''}</div>
+            <div className="macro-chips">
+              {macros.calories !== null && <span><b>{macros.calories.toLocaleString()}</b> cal</span>}
+              {macros.protein !== null && <span><b>{macros.protein}</b> g protein</span>}
+              {macros.carbs !== null && <span><b>{macros.carbs}</b> g carbs</span>}
+              {macros.fat !== null && <span><b>{macros.fat}</b> g fat</span>}
+            </div>
+          </div>
+        ) : (
+          <Link to={`/meals/${recipe.id}/edit`} className="small" style={{ display: 'inline-block', marginTop: 6 }}>+ Add macros</Link>
+        )}
         <p className="small muted" style={{ marginTop: 8 }}>
           {PLATFORM_LABEL[recipe.platform]}{recipe.author ? ` · ${recipe.author}` : ''}{addedBy ? ` · saved by ${addedBy}` : ''}
         </p>

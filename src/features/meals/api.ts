@@ -75,6 +75,8 @@ export interface ExtractResult {
   prep_time: string | null
   raw_text: string | null
   estimated_servings?: number | null
+  /** Per serving, only when the recipe states them. */
+  macros?: { calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null } | null
   /** With photos: which photo (0-based) shows the finished dish, if any. */
   picture_photo?: number | null
   warnings: string[]

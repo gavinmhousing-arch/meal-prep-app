@@ -23,6 +23,24 @@ const EMPTY: RecipeDraft = {
   favorite: false,
   est_servings: null,
   est_servings_basis: null,
+  macro_calories: null,
+  macro_protein: null,
+  macro_carbs: null,
+  macro_fat: null,
+}
+
+const MACRO_FIELDS = [
+  { key: 'macro_calories', label: 'Calories', unit: '' },
+  { key: 'macro_protein', label: 'Protein', unit: 'g' },
+  { key: 'macro_carbs', label: 'Carbs', unit: 'g' },
+  { key: 'macro_fat', label: 'Fat', unit: 'g' },
+] as const
+
+/** A typed-in macro: blank = not given; otherwise a number (calories rounded to whole). */
+function macroValue(text: string, whole: boolean): number | null {
+  const n = Number(text.replace(',', '.'))
+  if (!text.trim() || !Number.isFinite(n) || n < 0) return null
+  return whole ? Math.round(n) : Math.round(n * 10) / 10
 }
 
 function ListEditor({ label, items, onChange, multiline, placeholder }: {
@@ -166,6 +184,10 @@ export default function MealForm() {
         raw_text: r.raw_text,
         est_servings: r.estimated_servings ?? null,
         est_servings_basis: r.estimated_servings ? basisOf(r.ingredients) : null,
+        macro_calories: r.macros?.calories != null ? Math.round(r.macros.calories) : null,
+        macro_protein: r.macros?.protein_g ?? null,
+        macro_carbs: r.macros?.carbs_g ?? null,
+        macro_fat: r.macros?.fat_g ?? null,
       })
       setLinkThumb(r.thumbnail_url)
       const shown = typeof r.picture_photo === 'number' && r.picture_photo < photos.length ? r.picture_photo : null
@@ -395,6 +417,29 @@ export default function MealForm() {
             <input id="time" placeholder="e.g. 45 min" value={draft.prep_time ?? ''} onChange={(e) => set('prep_time', e.target.value)} />
           </div>
         </div>
+      </div>
+
+      <div className="card">
+        <label>Macros per serving</label>
+        <div className="macro-grid">
+          {MACRO_FIELDS.map((f) => (
+            <div key={f.key}>
+              <label htmlFor={f.key} className="small muted">{f.label}{f.unit ? ` (${f.unit})` : ''}</label>
+              <input
+                id={f.key}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={f.unit ? 0.1 : 1}
+                value={draft[f.key] ?? ''}
+                onChange={(e) => set(f.key, macroValue(e.target.value, !f.unit))}
+              />
+            </div>
+          ))}
+        </div>
+        <p className="small muted" style={{ margin: '6px 0 0' }}>
+          As the recipe states them, for one of its servings. Leave blank if it doesn't say.
+        </p>
       </div>
 
       <div className="card">
