@@ -1,9 +1,10 @@
 import { supabase } from '../../lib/supabase'
 import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
+import { estimateRecipeMacros } from '../meals/api'
 import { byMealTime } from './dates'
 
 const RECIPE =
-  'recipe:recipes(id, title, style, thumbnail_url, est_servings, servings, macro_calories, macro_protein, macro_carbs, macro_fat)'
+  'recipe:recipes(id, title, style, thumbnail_url, est_servings, servings, ingredients, macro_calories, macro_protein, macro_carbs, macro_fat, macros_estimated)'
 const ENTRY = `*, batch:meal_batches(id, servings, recipe_id, ${RECIPE})`
 const BATCH = `*, ${RECIPE}, entries:meal_plan_entries(id, plan_date, slot)`
 
@@ -65,7 +66,22 @@ export async function createBatch(
     .select('id')
     .single()
   if (error) throw error
+  fillMissingMacros(recipeId) // in the background, so the calorie tracker can count this meal
   return data.id as string
+}
+
+/** Estimates macros for a planned recipe that has none. Quietly does nothing on failure (the tracker retries). */
+async function fillMissingMacros(recipeId: string) {
+  try {
+    const { data } = await supabase
+      .from('recipes')
+      .select('id, ingredients, servings, est_servings, macro_calories')
+      .eq('id', recipeId)
+      .maybeSingle()
+    if (data && data.macro_calories === null && data.ingredients?.length) await estimateRecipeMacros(data)
+  } catch {
+    // ignore
+  }
 }
 
 export async function setBatchServings(id: string, servings: number | null): Promise<void> {

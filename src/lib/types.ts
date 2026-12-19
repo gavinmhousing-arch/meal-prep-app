@@ -39,6 +39,7 @@ export interface Recipe {
   macro_protein: number | null
   macro_carbs: number | null
   macro_fat: number | null
+  macros_estimated: boolean // estimated by Claude from the ingredients, not stated by the recipe
   created_at: string
   updated_at: string
 }
@@ -50,7 +51,7 @@ export type MealSlot = 'lunch' | 'dinner'
 export type RecipeSummary = Pick<
   Recipe,
   'id' | 'title' | 'style' | 'thumbnail_url' | 'est_servings' | 'servings' |
-  'macro_calories' | 'macro_protein' | 'macro_carbs' | 'macro_fat'
+  'macro_calories' | 'macro_protein' | 'macro_carbs' | 'macro_fat' | 'macros_estimated' | 'ingredients'
 >
 
 /** One cook of a saved recipe. It can cover several lunches and dinners. */

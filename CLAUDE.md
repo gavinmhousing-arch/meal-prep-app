@@ -65,6 +65,16 @@ everything else redeploys the app. Database changes are not automatic: the owner
   into store sections and marks staples ("Check you have", collapsed). `planSignature` notices plan changes and shows
   **Update list**, which keeps hand-added items and carries checkmarks over by name (new items get a "New" tag). Items sync
   live between phones (Supabase Realtime on `grocery_items`). Route `/grocery?trip=YYYY-MM-DD`.
+- `src/features/track/`: **calorie tracker** (Track tab), private to each person. `nutrition.ts`: targets from
+  `nutrition_goals` (Mifflin-St Jeor × activity, −500 lose fat / +300 build muscle, floors 1500 m / 1200 f; protein
+  1 g/lb (0.8 maintain), fat 27%, carbs the rest; own numbers override; uses the latest logged weight; US units on screen,
+  metric stored). `day.ts`: planned lunches/dinners count automatically at `planned` servings (1 for now; step 2 = portions),
+  `plan_meal_logs` stores changes (0 = skipped); free-text plan entries count only with `calories_per_person`.
+  `TrackPage.tsx` (`/track?date=`): totals vs targets, plan meals (tap to change servings), breakfast & snacks (typed →
+  reader's `food` mode → editable preview → log; "Log again" chips), weight with `WeightChart.tsx` (90 days).
+  `GoalForm.tsx` (`/track/goal`), which also logs a changed weight for today. Recipes without macros get them estimated
+  (reader's `macros` mode → whole recipe ÷ stated servings, else est. servings; `recipes.macros_estimated`) when added
+  to the plan (`plan/api.ts` `createBatch`) or seen on Track.
 - `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
 - `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
 - `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
@@ -77,12 +87,15 @@ everything else redeploys the app. Database changes are not automatic: the owner
   `007_grocery.sql`: `households.shop_day`, tables `grocery_lists` (one per household + `trip_date`, with `plan_signature`)
   and `grocery_items` (section, `for_meals`, `is_staple`, `manual`, `is_new`, `checked`), added to the `supabase_realtime` publication.
   `008_macros.sql`: `recipes.macro_calories` (int), `macro_protein/carbs/fat` (numeric, grams), per serving.
+  `009_tracker.sql`: `nutrition_goals` (one per user), `food_logs`, `plan_meal_logs`, `weight_logs`, all RLS
+  `user_id = auth.uid()` (private, not household); `recipes.macros_estimated`.
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
   `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), a grocery mode (`{ mode: "grocery", recipes: [{ title, ingredients, scale }] }`), photo input (`photos: [base64 JPEG]`,
-  with `picture_photo` and `unclear` in the answer), a `picture` mode (`{ mode: "picture", image }`, saves a JPEG to Storage), and copies thumbnails into Storage because TikTok and Instagram image links expire.
+  with `picture_photo` and `unclear` in the answer), a `picture` mode (`{ mode: "picture", image }`, saves a JPEG to Storage), `food` (`{ mode: "food", text }`) and `macros`
+  (`{ mode: "macros", ingredients }`) modes for the tracker, and copies thumbnails into Storage because TikTok and Instagram image links expire.
 - Tests: `deno test supabase/functions/extract-recipe/sources_test.ts` (Deno runs via `npx -y deno`; also `deno check index.ts`). App checks: `npx tsc -b`, `npm run build`.
 
 ## Lessons learned (problems already hit and fixed)
@@ -113,7 +126,9 @@ everything else redeploys the app. Database changes are not automatic: the owner
 1. ~~Weekly meal plan~~: done (`src/features/plan/`).
 2. ~~Grocery list~~: done (`src/features/grocery/`).
 3. ~~Recipes from photos~~: done (Add a meal → Add photos). Confirmed on a real photo, macros included (Dec 2026).
-4. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
+4. **Calorie / macro tracker**: step 1 done (`src/features/track/`). **Step 2 next**: per-person portions in the plan (design below).
+   Owner chose (Dec 2026): calculated goal with override; describe food → Claude counts; plan meals counted as planned;
+   private per person; weight log with trend; same goal every day until workout plans; Claude estimates missing recipe macros.
 5. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
    `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.
 
@@ -123,8 +138,10 @@ Agreed with the owner (Dec 2026). The plan will show, for each meal, how much ea
 - **Shown as servings + calories** per person, e.g. "You: 1.5 servings (720 cal) · Wife: 0.75 (360 cal)".
 - **Recipe nutrition**: macros stated by the recipe are already saved (`008_macros.sql`) and come first; otherwise from a food database (USDA FoodData Central): Claude parses each ingredient into a food + grams,
   picks a USDA match, and the user **confirms or fixes each match and amount**. No barcodes or batch weighing for now.
-- **Daily target** = the person's calorie goal (from their goal: build muscle / lose fat / maintain), **higher on days with a
-  planned workout** (more for build muscle).
+- **Daily target** = the person's calorie goal (from their goal: build muscle / lose fat / maintain). The workout-day bonus
+  waits for workout plans (owner chose the same goal every day until then).
+- **Privacy**: goals and logs are private (RLS per user). The plan shows both people's portions, so step 2 needs a
+  `security definer` function that returns only each member's lunch/dinner calorie budget, never stats or logs.
 - **Lunch + dinner get what's left** after that day's logged breakfast/snacks. Days not logged yet use the person's usual
   (2-week average of logs; 500 cal until there's history) and show "estimated" until logged.
 - **Left-over calories split 45% lunch / 55% dinner**, adjustable per person.

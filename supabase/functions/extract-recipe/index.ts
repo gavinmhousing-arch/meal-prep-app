@@ -6,6 +6,8 @@
 // Photos of a recipe (cookbook pages, screenshots, recipe cards) can be sent as
 // { photos: [base64 JPEG, ...] }, alone or with a link/text; { mode: "picture", image }
 // saves the photo the user picked as the meal's picture.
+// Calorie tracker: { mode: "food", text } counts calories/macros of food described in words;
+// { mode: "macros", ingredients } estimates a whole recipe's macros when the recipe doesn't state them.
 //
 // Needs the secret ANTHROPIC_API_KEY (Supabase dashboard -> Edge Functions -> Secrets).
 // Only signed-in users can call it: Supabase checks their login token first.
@@ -65,6 +67,25 @@ const MAX_PHOTOS = 6;
 const MAX_PHOTO_BYTES = 3_500_000; // base64 characters per photo
 
 const EstimateSchema = z.object({ estimated_servings: estimatedServings });
+
+const MacroNumbers = {
+  calories: z.number().describe("kcal"),
+  protein_g: z.number(),
+  carbs_g: z.number(),
+  fat_g: z.number(),
+};
+
+const FoodSchema = z.object({
+  is_food: z.boolean().describe("False if the text doesn't describe food or drink."),
+  summary: z.string().describe("Short tidy description of what was eaten, e.g. '2 eggs, 1 slice buttered toast, coffee with milk'."),
+  ...MacroNumbers,
+  assumptions: z.array(z.string()).describe("Portion sizes you had to assume, e.g. 'toast: 1 medium slice'. Empty if none."),
+});
+
+const RecipeMacrosSchema = z.object({
+  total: z.object(MacroNumbers).describe("Nutrition for the WHOLE recipe (all ingredients, as cooked and eaten)."),
+  estimated_servings: estimatedServings,
+});
 
 const SECTIONS = [
   "Produce", "Meat & Seafood", "Dairy & Eggs", "Bakery", "Pantry", "Canned & Jarred",
@@ -233,6 +254,61 @@ ${list.join("\n")}
   }
 }
 
+async function askClaude<T>(schema: z.ZodType<T>, prompt: string): Promise<T | null> {
+  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  const response = await client.beta.messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    // If the model declines a request, the API retries it on a fallback model.
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low", format: betaZodOutputFormat(schema) },
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (response.stop_reason === "refusal" || !response.parsed_output) return null;
+  return response.parsed_output as T;
+}
+
+/** Food mode: calories and macros of food described in words (calorie tracker). */
+async function food(text: unknown) {
+  const what = typeof text === "string" ? text.trim().slice(0, 500) : "";
+  if (!what) return json({ error: "Type what you ate." }, 400);
+  try {
+    const r = await askClaude(FoodSchema, `Estimate the nutrition of this food, as one total for everything listed.
+Use typical US portion sizes when no amount is given, and list the portions you assumed.
+Use standard nutrition values (like USDA data). Round calories to the nearest 5 and grams to whole numbers.
+
+<food>
+${what}
+</food>`);
+    if (!r) return json({ error: "Couldn't count that one. Type the numbers yourself." }, 502);
+    if (!r.is_food) return json({ error: "That doesn't look like food. Try describing what you ate." }, 400);
+    return json(r);
+  } catch (e) {
+    return apiError(e);
+  }
+}
+
+/** Macros mode: a whole recipe's nutrition from its ingredients, for recipes that don't state it. */
+async function recipeMacros(ingredients: string[]) {
+  const list = ingredients.filter((i) => typeof i === "string" && i.trim()).map((i) => i.trim().slice(0, 300)).slice(0, 80);
+  if (!list.length) return json({ error: "This meal has no ingredients to count." }, 400);
+  try {
+    const r = await askClaude(RecipeMacrosSchema, `Estimate the total nutrition of this whole recipe from its ingredients,
+using standard nutrition values (like USDA data). Count everything that ends up eaten, including oil and sauces; leave out
+water and anything clearly discarded (e.g. marinade poured off, bones). If an amount is missing, assume a typical amount.
+Also estimate how many servings it makes, where one serving is ${SERVING}.
+
+<ingredients>
+${list.join("\n")}
+</ingredients>`);
+    if (!r) return json({ error: "Couldn't estimate macros this time." }, 502);
+    return json(r);
+  } catch (e) {
+    return apiError(e);
+  }
+}
+
 interface GroceryRecipe { title: string; ingredients: string[]; scale: number }
 
 /** Grocery mode: one combined, scaled shopping list for several recipes. */
@@ -302,6 +378,8 @@ Deno.serve(async (req) => {
   if (body.mode === "estimate") return estimate(Array.isArray(body.ingredients) ? body.ingredients : []);
   if (body.mode === "grocery") return grocery(Array.isArray(body.recipes) ? body.recipes : []);
   if (body.mode === "picture") return picture(body.image);
+  if (body.mode === "food") return food(body.text);
+  if (body.mode === "macros") return recipeMacros(Array.isArray(body.ingredients) ? body.ingredients : []);
   const url = (body.url ?? "").trim();
   const pasted = (body.text ?? "").trim();
   const photos = Array.isArray(body.photos) ? body.photos.filter((p) => typeof p === "string" && p) : [];

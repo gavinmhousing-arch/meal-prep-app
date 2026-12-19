@@ -17,6 +17,7 @@ export const sections: Section[] = [
   { path: '/', label: 'Meals', icon: '🍱' },
   { path: '/plan', label: 'Plan', icon: '🗓️' },
   { path: '/grocery', label: 'Grocery', icon: '🛒' },
+  { path: '/track', label: 'Track', icon: '📊' },
   // { path: '/fitness', label: 'Fitness', icon: '💪' },
   { path: '/settings', label: 'Settings', icon: '⚙️' },
 ]

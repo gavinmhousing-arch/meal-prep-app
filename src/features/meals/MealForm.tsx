@@ -27,6 +27,7 @@ const EMPTY: RecipeDraft = {
   macro_protein: null,
   macro_carbs: null,
   macro_fat: null,
+  macros_estimated: false,
 }
 
 const MACRO_FIELDS = [
@@ -432,13 +433,18 @@ export default function MealForm() {
                 min={0}
                 step={f.unit ? 0.1 : 1}
                 value={draft[f.key] ?? ''}
-                onChange={(e) => set(f.key, macroValue(e.target.value, !f.unit))}
+                onChange={(e) => {
+                  set(f.key, macroValue(e.target.value, !f.unit))
+                  set('macros_estimated', false) // typed or fixed by hand
+                }}
               />
             </div>
           ))}
         </div>
         <p className="small muted" style={{ margin: '6px 0 0' }}>
-          As the recipe states them, for one of its servings. Leave blank if it doesn't say.
+          {draft.macros_estimated
+            ? 'Estimated by Claude from the ingredients. Change any number to fix it.'
+            : "As the recipe states them, for one of its servings. Leave blank if it doesn't say."}
         </p>
       </div>
 

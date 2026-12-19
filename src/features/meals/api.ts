@@ -109,3 +109,40 @@ export async function savePicture(image: string): Promise<string> {
   }
   return (data as { thumbnail_url: string }).thumbnail_url
 }
+
+/**
+ * For a recipe without macros: asks Claude to estimate the whole recipe's nutrition from its ingredients and saves
+ * it per serving (per the recipe's stated servings, else the estimated meal-prep servings), marked as estimated.
+ * Returns the saved macros, or null if there was nothing to estimate from.
+ */
+export async function estimateRecipeMacros(
+  r: Pick<Recipe, 'id' | 'ingredients' | 'servings' | 'est_servings'>,
+): Promise<Pick<Recipe, 'macro_calories' | 'macro_protein' | 'macro_carbs' | 'macro_fat' | 'macros_estimated'> | null> {
+  if (!r.ingredients.length) return null
+  const { data, error } = await supabase.functions.invoke('extract-recipe', { body: { mode: 'macros', ingredients: r.ingredients } })
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null)
+      throw new Error(body?.error ?? 'Couldn’t estimate macros. Try again.')
+    }
+    throw new Error("Couldn't reach the server to estimate macros.")
+  }
+  const res = data as { total: { calories: number; protein_g: number; carbs_g: number; fat_g: number }; estimated_servings: number | null }
+  const stated = Number(r.servings?.match(/\d+(\.\d+)?/)?.[0])
+  const per = stated >= 1 && stated <= 200 ? stated : r.est_servings || res.estimated_servings || 1
+  const round1 = (n: number) => Math.round((n / per) * 10) / 10
+  const macros = {
+    macro_calories: Math.round(res.total.calories / per),
+    macro_protein: round1(res.total.protein_g),
+    macro_carbs: round1(res.total.carbs_g),
+    macro_fat: round1(res.total.fat_g),
+    macros_estimated: true,
+  }
+  const patch = r.est_servings || !res.estimated_servings
+    ? macros
+    : { ...macros, est_servings: res.estimated_servings, est_servings_basis: basisOf(r.ingredients) }
+  // Only fill in if nobody added macros in the meantime.
+  const { error: saveError } = await supabase.from('recipes').update(patch).eq('id', r.id).is('macro_calories', null)
+  if (saveError) throw saveError
+  return macros
+}

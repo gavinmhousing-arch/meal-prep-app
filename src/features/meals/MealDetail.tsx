@@ -114,7 +114,10 @@ export default function MealDetail() {
         {estimateError && <div className="notice error">{estimateError}</div>}
         {macros ? (
           <div className="macros">
-            <div className="small muted">Macros per serving{recipe.servings ? ` (recipe says ${recipe.servings})` : ''}</div>
+            <div className="small muted">
+              Macros per serving{recipe.servings ? ` (recipe says ${recipe.servings})` : ''}
+              {recipe.macros_estimated && <> · <span className="est-servings">estimated</span></>}
+            </div>
             <div className="macro-chips">
               {macros.calories !== null && <span><b>{macros.calories.toLocaleString()}</b> cal</span>}
               {macros.protein !== null && <span><b>{macros.protein}</b> g protein</span>}

@@ -213,3 +213,32 @@ ul.grocery li.done .grocery-name, ul.grocery li.done .grocery-amount { text-deco
 .macros { margin-top: 10px; }
 .macro-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .macro-chips span { background: var(--color-primary-soft); border-radius: var(--radius-small); padding: 4px 10px; font-size: 14px; }
+
+/* Calorie tracker */
+.card-title { font-size: 18px; margin: 0 0 8px; }
+.target-big { font-family: var(--font-heading); font-size: 30px; font-weight: 700; line-height: 1.15; }
+.over { color: var(--color-warning-text); font-weight: 600; }
+.bar { height: 8px; border-radius: 4px; background: var(--color-bg); border: 1px solid var(--color-border); overflow: hidden; margin-top: 6px; }
+.bar-fill { height: 100%; border-radius: 4px; background: var(--color-primary); transition: width 0.3s; }
+.bar-fill.over { background: var(--color-warning-text); }
+.macro-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.track-row { border-top: 1px solid var(--color-border); }
+.track-row:first-of-type { border-top: none; }
+.track-row-main, .food-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; background: none; border: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.food-row { border-top: 1px solid var(--color-border); }
+.track-row-main .slot-label { width: 56px; flex: none; font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+.track-row-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
+.food-preview { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-small); padding: 12px; }
+.check-row { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.check-row input { width: 20px; height: 20px; }
+.weight-chart { width: 100%; height: auto; touch-action: none; display: block; }
+.weight-chart .grid { stroke: var(--color-border); stroke-width: 1; }
+.weight-chart .axis { fill: var(--color-text-muted); font-size: 11px; }
+.weight-chart .line { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.weight-chart .crosshair { stroke: var(--color-border); stroke-width: 1; stroke-dasharray: 3 3; }
+.weight-chart .dot { fill: var(--color-primary); stroke: var(--color-surface); stroke-width: 2; }
+.weight-chart .value { fill: var(--color-text); font-size: 12px; font-weight: 600; }
+input[type="range"] { width: 100%; accent-color: var(--color-primary); padding: 0; border: none; background: none; }
