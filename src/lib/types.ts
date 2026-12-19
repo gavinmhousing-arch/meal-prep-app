@@ -48,6 +48,8 @@ export interface Batch {
   recipe_id: string
   servings: number | null // how many servings you make
   week_start: string // the Sunday of the week it's cooked for
+  cook_date: string | null // empty = automatic (see plan/storage.ts)
+  fridge_days: number // meals later than this many days after cooking are frozen
   created_at: string
   recipe?: RecipeSummary | null
   /** Every meal this batch covers. */

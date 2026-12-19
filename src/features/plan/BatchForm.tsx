@@ -4,10 +4,11 @@ import Thumb from '../../components/Thumb'
 import { useSession } from '../../lib/session'
 import type { Batch, Recipe } from '../../lib/types'
 import { listRecipes } from '../meals/api'
-import { createBatch, deleteBatch, getBatch, setBatchServings } from './api'
-import { isISODate, shortMeal, today, weekLabel, weekStart } from './dates'
+import { createBatch, deleteBatch, getBatch, updateBatch } from './api'
+import { dayLabel, isISODate, shortMeal, today, weekLabel, weekStart } from './dates'
 import { mealsLabel } from './MealPlan'
 import { mealsFor } from './planner'
+import { autoCookDate, batchStorage } from './storage'
 
 /** "4 servings" → "4" */
 function servingsFromRecipe(r: Recipe | undefined): string {
@@ -27,6 +28,9 @@ export default function BatchForm() {
   const [recipes, setRecipes] = useState<Recipe[] | null>(null)
   const [recipeId, setRecipeId] = useState<string | null>(null)
   const [servings, setServings] = useState('')
+  const [cookAuto, setCookAuto] = useState(true)
+  const [cookDay, setCookDay] = useState('')
+  const [fridgeDays, setFridgeDays] = useState('3')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(!!id)
   const [busy, setBusy] = useState(false)
@@ -45,6 +49,9 @@ export default function BatchForm() {
         if (!b) setError('This meal was removed.')
         setBatch(b)
         setServings(b?.servings ? String(b.servings) : '')
+        setCookAuto(!b?.cook_date)
+        setCookDay(b?.cook_date ?? autoCookDate(b?.entries) ?? b?.week_start ?? '')
+        setFridgeDays(String(b?.fridge_days ?? 3))
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false))
@@ -63,14 +70,19 @@ export default function BatchForm() {
   const servingsValue = Number.isFinite(n) && n >= 1 && n <= 200 ? n : null
   const meals = mealsFor(servingsValue, people)
   const back = `/plan?week=${week}`
+  const f = parseInt(fridgeDays, 10)
+  const fridgeValue = Number.isFinite(f) && f >= 1 && f <= 7 ? f : 3
+  const cookValue = cookAuto || !isISODate(cookDay) ? null : cookDay
+  const preview = batchStorage({ cook_date: cookValue, entries: batch?.entries, fridge_days: fridgeValue })
 
   async function save() {
     if (!household || !servingsValue || (!id && !recipeId)) return
     setBusy(true)
     setError(null)
     try {
-      if (id) await setBatchServings(id, servingsValue)
-      else await createBatch(household.id, recipeId!, servingsValue, week)
+      const extra = { cook_date: cookValue, fridge_days: fridgeValue }
+      if (id) await updateBatch(id, { servings: servingsValue, ...extra })
+      else await createBatch(household.id, recipeId!, servingsValue, week, extra)
       navigate(back, { replace: true })
     } catch (e) {
       setError((e as Error).message)
@@ -139,6 +151,54 @@ export default function BatchForm() {
               On the plan for {batch.entries.map((e) => shortMeal(e.plan_date, e.slot)).join(', ')}.
             </p>
           )}
+          <div>
+            <label>Cook day</label>
+            <div className="segmented">
+              <button className={cookAuto ? 'active' : ''} onClick={() => setCookAuto(true)}>Automatic</button>
+              <button
+                className={!cookAuto ? 'active' : ''}
+                onClick={() => {
+                  setCookAuto(false)
+                  if (!isISODate(cookDay)) setCookDay(preview.cook ?? week)
+                }}
+              >
+                Pick a day
+              </button>
+            </div>
+            {!cookAuto && (
+              <input type="date" style={{ marginTop: 8 }} value={cookDay} onChange={(e) => setCookDay(e.target.value)} />
+            )}
+            <p className="small muted" style={{ margin: '6px 0 0' }}>
+              {cookAuto
+                ? preview.cook
+                  ? `${dayLabel(preview.cook)}: the day of the first meal, or the day before if it's a lunch.`
+                  : 'The day of the first meal, or the day before if it’s a lunch. Set once it’s on the plan.'
+                : 'You’ll see a reminder on this day in the plan.'}
+            </p>
+          </div>
+          <div>
+            <label htmlFor="fridge-days">Keeps in the fridge for (days)</label>
+            <input
+              id="fridge-days"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={7}
+              value={fridgeDays}
+              onChange={(e) => setFridgeDays(e.target.value)}
+            />
+            {preview.frozen.length > 0 && (
+              <p className="small frozen" style={{ margin: '6px 0 0' }}>
+                ❄️ Freeze {preview.frozen.length} {preview.frozen.length === 1 ? 'portion' : 'portions'} on the cook day, for{' '}
+                {preview.frozen.map((m) => shortMeal(m.plan_date, m.slot)).join(', ')}.
+              </p>
+            )}
+            {preview.early.length > 0 && (
+              <p className="small batch-status warn" style={{ margin: '6px 0 0' }}>
+                {preview.early.map((m) => shortMeal(m.plan_date, m.slot)).join(', ')} {preview.early.length === 1 ? 'is' : 'are'} before the cook day.
+              </p>
+            )}
+          </div>
         </div>
       )}
 

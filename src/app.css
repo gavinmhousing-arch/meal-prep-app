@@ -168,3 +168,8 @@ ol.steps li { padding: 6px 0 6px 4px; }
 a.batch-row { text-decoration: none; color: inherit; align-items: center; }
 .batch-status { color: var(--color-primary); font-weight: 600; }
 .batch-status.warn { color: var(--color-warning-text); }
+.reminder { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.35; border-radius: var(--radius-small); padding: 8px 10px; margin: 6px 0; text-decoration: none; color: var(--color-text); }
+.reminder.cook { background: var(--color-warning-bg); }
+.reminder.thaw { background: var(--color-primary-soft); }
+.frozen { color: #2f78b7; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .frozen { color: #7fb8ec; } }

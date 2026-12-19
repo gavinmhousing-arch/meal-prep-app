@@ -36,7 +36,10 @@ everything else redeploys the app. Database changes are not automatic: the owner
   (meals per batch = floor(servings / household size); keeps hand-set entries and past days; replaces earlier `auto`
   entries from today on; fills earliest free slots, avoiding the same batch back-to-back). `BatchForm.tsx`: add/edit a week's
   meal (`/plan/batch/new?week=`, `/plan/batch/:id`). `PlanEntryForm.tsx`: one slot by hand (`/plan/add?date=&slot=` or `?recipe=`,
-  `/plan/entry/:id`); hand edits set `auto = false`. `dates.ts`, `api.ts`. Meal detail has "Add to meal plan".
+  `/plan/entry/:id`); hand edits set `auto = false`. `storage.ts`: cook day (set, or automatic = first meal's day, the day
+  before if it's a lunch) and fridge life; meals more than `fridge_days` after cooking are frozen. Day cards show
+  "Cook …" (with portions to freeze) and "Tonight: move … to the fridge" reminders; meals show "From the freezer".
+  `dates.ts` (`byMealTime` sorts lunch before dinner; don't sort slots alphabetically), `api.ts`. Meal detail has "Add to meal plan".
 - `src/features/household/`: sign-in/up, create/join household. `src/features/settings/`: invite code, shortcut help, backup export.
 - `src/lib/session.tsx`: session, profile, household and members context. `src/lib/supabase.ts`: client.
 - `supabase/migrations/001_init.sql`: tables `households`, `profiles`, `recipes`; RLS by `my_household_id()`;
@@ -44,7 +47,8 @@ everything else redeploys the app. Database changes are not automatic: the owner
   `002_grants.sql`: table grants (see Lessons learned). `003_meal_plan.sql`: tables `meal_batches`
   (`recipe_id`, `servings` made) and `meal_plan_entries` (`plan_date`, `slot` lunch/dinner, `batch_id` or free-text `label`,
   unused-for-now `calories_per_person`); household RLS and grants. `004_week_meals.sql`: `meal_batches.week_start` (Sunday),
-  `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries).
+  `meal_plan_entries.auto` (placed by Plan my week), and drops 003's empty-batch trigger (batches may have no entries). `005_cook_day.sql`: `meal_batches.cook_date`
+  (null = automatic) and `fridge_days` (default 3, 1–7).
   SQL is tested locally with Postgres 16 (`/usr/lib/postgresql/16`) and a stub `auth` schema (role `authenticated`,
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude

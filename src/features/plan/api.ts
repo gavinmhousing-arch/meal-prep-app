@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase'
 import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
+import { byMealTime } from './dates'
 
 const RECIPE = 'recipe:recipes(id, title, style, thumbnail_url)'
 const ENTRY = `*, batch:meal_batches(id, servings, recipe_id, ${RECIPE})`
@@ -30,7 +31,7 @@ export async function listBatches(ids: string[]): Promise<Batch[]> {
   const { data, error } = await supabase.from('meal_batches').select(BATCH).in('id', ids)
   if (error) throw error
   const batches = data as Batch[]
-  for (const b of batches) b.entries?.sort((x, y) => x.plan_date.localeCompare(y.plan_date) || x.slot.localeCompare(y.slot))
+  for (const b of batches) b.entries?.sort(byMealTime)
   return batches.sort((a, b) => (a.entries?.[0]?.plan_date ?? '').localeCompare(b.entries?.[0]?.plan_date ?? ''))
 }
 
@@ -50,10 +51,16 @@ export async function getBatch(id: string): Promise<Batch | null> {
   return b ?? null
 }
 
-export async function createBatch(householdId: string, recipeId: string, servings: number | null, weekStart: string): Promise<string> {
+export async function createBatch(
+  householdId: string,
+  recipeId: string,
+  servings: number | null,
+  weekStart: string,
+  extra: Partial<Pick<Batch, 'cook_date' | 'fridge_days'>> = {},
+): Promise<string> {
   const { data, error } = await supabase
     .from('meal_batches')
-    .insert({ household_id: householdId, recipe_id: recipeId, servings, week_start: weekStart })
+    .insert({ household_id: householdId, recipe_id: recipeId, servings, week_start: weekStart, ...extra })
     .select('id')
     .single()
   if (error) throw error
@@ -62,6 +69,14 @@ export async function createBatch(householdId: string, recipeId: string, serving
 
 export async function setBatchServings(id: string, servings: number | null): Promise<void> {
   const { error } = await supabase.from('meal_batches').update({ servings }).eq('id', id)
+  if (error) throw error
+}
+
+export async function updateBatch(
+  id: string,
+  patch: Partial<Pick<Batch, 'servings' | 'cook_date' | 'fridge_days'>>,
+): Promise<void> {
+  const { error } = await supabase.from('meal_batches').update(patch).eq('id', id)
   if (error) throw error
 }
 

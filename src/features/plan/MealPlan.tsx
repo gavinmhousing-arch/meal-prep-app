@@ -6,6 +6,7 @@ import type { Batch, MealSlot, PlanEntry } from '../../lib/types'
 import { applyPlan, listBatchesForWeeks, listPlan } from './api'
 import { addDays, dayLabel, isISODate, shortMeal, today, weekDays, weekLabel, weekStart } from './dates'
 import { mealsFor, planWeek } from './planner'
+import { batchStorage, storageFor, type Storage } from './storage'
 
 export const SLOTS: { id: MealSlot; label: string }[] = [
   { id: 'lunch', label: 'Lunch' },
@@ -32,7 +33,8 @@ export default function MealPlan() {
   const load = useCallback(async () => {
     const list = await listPlan(days[0], days[6])
     const ids = list.map((e) => e.batch_id).filter((id): id is string => !!id)
-    const b = await listBatchesForWeeks(days[0], days[0], ids)
+    // Next week's batches too: one may be cooked, or need thawing, on this week's last days.
+    const b = await listBatchesForWeeks(days[0], addDays(days[0], 7), ids)
     return { list, b }
   }, [days])
 
@@ -59,7 +61,7 @@ export default function MealPlan() {
     setError(null)
     try {
       const result = planWeek({
-        batches: batches.map((b) => ({
+        batches: weekBatches.filter((b) => b.week_start === week).map((b) => ({
           id: b.id,
           servings: b.servings,
           elsewhere: (b.entries ?? []).filter((e) => !days.includes(e.plan_date)).length,
@@ -87,6 +89,18 @@ export default function MealPlan() {
   }
 
   const weekOver = days[6] < today()
+
+  // "This week's meals": batches for this week, or on one of its days.
+  const inWeek = new Set(entries?.map((e) => e.batch_id))
+  const weekBatches = batches.filter((b) => b.week_start === week || inWeek.has(b.id))
+
+  // Cook and thaw reminders, by day.
+  const storage = batches.map((b) => ({ b, ...batchStorage(b) }))
+  const cookOn = (day: string) => storage.filter((x) => x.cook === day)
+  const thawFor = (day: string) =>
+    storage.flatMap((x) => x.frozen.filter((m) => m.plan_date === addDays(day, 1)).map((m) => ({ b: x.b, meal: m })))
+  const mealStorage = new Map<string, Storage>()
+  for (const x of storage) for (const m of x.b.entries ?? []) mealStorage.set(m.id, storageFor(m.plan_date, x.cook, x.b.fridge_days))
 
   function goTo(start: string) {
     setParams(start === thisWeek ? {} : { week: start }, { replace: true })
@@ -120,12 +134,12 @@ export default function MealPlan() {
       {entries && (
         <section className="card plan-day">
           <h3>This week’s meals</h3>
-          {batches.length === 0 && (
+          {weekBatches.length === 0 && (
             <p className="small muted" style={{ margin: '4px 0 8px' }}>
               Add the meals you’re cooking this week and how many servings each makes, then tap Plan my week.
             </p>
           )}
-          {batches.map((b) => {
+          {weekBatches.map((b) => {
             const placed = b.entries?.length ?? 0
             const wanted = mealsFor(b.servings, people)
             return (
@@ -149,7 +163,7 @@ export default function MealPlan() {
           <div className="row" style={{ marginTop: 10 }}>
             <Link to={`/plan/batch/new?week=${week}`} className="btn secondary grow">+ Add a meal</Link>
             {!weekOver && (
-              <button className="btn grow" disabled={planning || batches.length === 0} onClick={planMyWeek}>
+              <button className="btn grow" disabled={planning || weekBatches.length === 0} onClick={planMyWeek}>
                 {planning ? <span className="spinner" /> : 'Plan my week'}
               </button>
             )}
@@ -161,6 +175,22 @@ export default function MealPlan() {
       {entries && days.map((day) => (
         <section key={day} className={`card plan-day ${day === today() ? 'today' : ''}`}>
           <h3>{dayLabel(day)}{day === today() && <span className="tag" style={{ marginLeft: 8 }}>Today</span>}</h3>
+          {cookOn(day).map(({ b, frozen }) => (
+            <Link key={b.id} to={`/plan/batch/${b.id}`} className="reminder cook">
+              🔪 <span>
+                <strong>Cook {b.recipe?.title ?? 'meal'}</strong>
+                {b.servings ? ` · ${b.servings} servings` : ''}
+                {frozen.length > 0 && (
+                  <> · freeze {frozen.length} {frozen.length === 1 ? 'portion' : 'portions'} for {frozen.map((m) => shortMeal(m.plan_date, m.slot)).join(', ')}</>
+                )}
+              </span>
+            </Link>
+          ))}
+          {thawFor(day).map(({ b, meal }) => (
+            <div key={meal.id} className="reminder thaw">
+              ❄️ <span>Tonight: move <strong>{b.recipe?.title ?? 'meal'}</strong> from the freezer to the fridge for tomorrow’s {meal.slot}</span>
+            </div>
+          ))}
           {SLOTS.map((slot) => {
             const items = entries.filter((e) => e.plan_date === day && e.slot === slot.id)
             return (
@@ -168,7 +198,13 @@ export default function MealPlan() {
                 <div className="plan-slot-label">{slot.label}</div>
                 <div className="grow">
                   {items.map((e) => (
-                    <PlanItem key={e.id} entry={e} week={week} meals={e.batch_id ? mealCount.get(e.batch_id) ?? 1 : 0} />
+                    <PlanItem
+                      key={e.id}
+                      entry={e}
+                      week={week}
+                      meals={e.batch_id ? mealCount.get(e.batch_id) ?? 1 : 0}
+                      storage={mealStorage.get(e.id)}
+                    />
                   ))}
                   <Link to={`/plan/add?date=${day}&slot=${slot.id}`} className="plan-add">+ Add</Link>
                 </div>
@@ -186,7 +222,7 @@ function shortMealsList(b: Batch): string {
   return list.length > 3 ? `${list.slice(0, 3).join(', ')} +${list.length - 3}` : list.join(', ')
 }
 
-function PlanItem({ entry, week, meals }: { entry: PlanEntry; week: string; meals: number }) {
+function PlanItem({ entry, week, meals, storage }: { entry: PlanEntry; week: string; meals: number; storage?: Storage }) {
   const recipe = entry.batch?.recipe
   return (
     <Link to={`/plan/entry/${entry.id}?week=${week}`} className="plan-item">
@@ -197,7 +233,9 @@ function PlanItem({ entry, week, meals }: { entry: PlanEntry; week: string; meal
       )}
       <div className="grow">
         <div className="plan-item-title">{recipe?.title ?? entry.label ?? 'Meal'}</div>
-        {entry.batch && meals > 1 && <div className="small muted">From a batch · {mealsLabel(meals)}</div>}
+        {entry.batch && meals > 1 && storage !== 'frozen' && <div className="small muted">From a batch · {mealsLabel(meals)}</div>}
+        {storage === 'frozen' && <div className="small frozen">❄️ From the freezer</div>}
+        {storage === 'before-cooking' && <div className="small batch-status warn">Planned before its cook day</div>}
       </div>
     </Link>
   )

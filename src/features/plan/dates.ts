@@ -57,3 +57,8 @@ export function weekLabel(start: string): string {
 export function shortMeal(date: string, slot: string): string {
   return `${fromISODate(date).toLocaleDateString(undefined, { weekday: 'short' })} ${slot}`
 }
+
+/** Sorts meals by day, lunch before dinner. */
+export function byMealTime(a: { plan_date: string; slot: string }, b: { plan_date: string; slot: string }): number {
+  return a.plan_date.localeCompare(b.plan_date) || (a.slot === b.slot ? 0 : a.slot === 'lunch' ? -1 : 1)
+}
