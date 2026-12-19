@@ -187,3 +187,22 @@ ul.grocery li .icon-btn { font-size: 16px; padding: 2px 6px; color: var(--color-
 .grocery-amount { color: var(--color-text-muted); }
 ul.grocery li.done .grocery-name, ul.grocery li.done .grocery-amount { text-decoration: line-through; color: var(--color-text-muted); }
 .staples-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+
+/* Recipe photos on Add a meal */
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.photo-tile {
+  position: relative; aspect-ratio: 3 / 4; border-radius: var(--radius-small); overflow: hidden;
+  background: var(--color-primary-soft); border: 2px solid var(--color-border); padding: 0;
+}
+.photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-num {
+  position: absolute; left: 6px; bottom: 6px; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 6px;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; line-height: 22px; text-align: center;
+}
+.photo-remove {
+  position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 14px; border: none;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 14px; cursor: pointer;
+}
+.photo-tile.pick { cursor: pointer; }
+.photo-tile.pick.active { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary); }
+.photo-tile.none { color: var(--color-text-muted); font: inherit; font-size: 14px; }

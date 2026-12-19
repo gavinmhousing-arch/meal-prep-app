@@ -75,11 +75,15 @@ export interface ExtractResult {
   prep_time: string | null
   raw_text: string | null
   estimated_servings?: number | null
+  /** With photos: which photo (0-based) shows the finished dish, if any. */
+  picture_photo?: number | null
   warnings: string[]
 }
 
-/** Asks the server to read a link and/or pasted text and pull out the recipe. */
-export async function extractRecipe(input: { url?: string; text?: string; styles: string[] }): Promise<ExtractResult> {
+/** Asks the server to read a link, pasted text and/or photos (base64 JPEGs) and pull out the recipe. */
+export async function extractRecipe(
+  input: { url?: string; text?: string; photos?: string[]; styles: string[] },
+): Promise<ExtractResult> {
   const { data, error } = await supabase.functions.invoke('extract-recipe', { body: input })
   if (error) {
     if (error instanceof FunctionsHttpError) {
@@ -89,4 +93,17 @@ export async function extractRecipe(input: { url?: string; text?: string; styles
     throw new Error("Couldn't reach the recipe reader. Check your connection and try again.")
   }
   return data as ExtractResult
+}
+
+/** Saves a photo (base64 JPEG) as a meal picture and returns its address. */
+export async function savePicture(image: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('extract-recipe', { body: { mode: 'picture', image } })
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null)
+      throw new Error(body?.error ?? 'Couldn’t save the picture. Try again.')
+    }
+    throw new Error("Couldn't reach the server to save the picture. Check your connection and try again.")
+  }
+  return (data as { thumbnail_url: string }).thumbnail_url
 }

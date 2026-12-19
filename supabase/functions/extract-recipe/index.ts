@@ -3,6 +3,9 @@
 // Also estimates how many meal-prep servings the ingredients make; send
 // { mode: "estimate", ingredients: [...] } to get only that estimate, or
 // { mode: "grocery", recipes: [{ title, ingredients, scale }] } for a combined shopping list.
+// Photos of a recipe (cookbook pages, screenshots, recipe cards) can be sent as
+// { photos: [base64 JPEG, ...] }, alone or with a link/text; { mode: "picture", image }
+// saves the photo the user picked as the meal's picture.
 //
 // Needs the secret ANTHROPIC_API_KEY (Supabase dashboard -> Edge Functions -> Secrets).
 // Only signed-in users can call it: Supabase checks their login token first.
@@ -39,6 +42,19 @@ const RecipeSchema = z.object({
   estimated_servings: estimatedServings,
 });
 
+// With photos: which photo shows the food, and what was hard to read.
+const PhotoRecipeSchema = RecipeSchema.extend({
+  picture_photo: z.number().int().nullable().describe(
+    "Number of the photo (1, 2, ...) that best shows the finished dish, for the meal's picture. Null if no photo shows food.",
+  ),
+  unclear: z.array(z.string()).describe(
+    "Short notes on anything you couldn't read with confidence, e.g. 'Amount of flour is smudged'. Empty if everything was clear.",
+  ),
+});
+
+const MAX_PHOTOS = 6;
+const MAX_PHOTO_BYTES = 3_500_000; // base64 characters per photo
+
 const EstimateSchema = z.object({ estimated_servings: estimatedServings });
 
 const SECTIONS = [
@@ -73,6 +89,37 @@ function json(body: unknown, status = 200) {
  * Copies the video thumbnail into Supabase Storage, because TikTok and
  * Instagram image links stop working after a few days.
  */
+async function savePicture(bytes: Uint8Array, type: string): Promise<string | null> {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) return null;
+  const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+  const path = `${crypto.randomUUID()}.${ext}`;
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const { error } = await admin.storage.from("thumbnails").upload(path, bytes, { contentType: type });
+  if (error) return null;
+  return admin.storage.from("thumbnails").getPublicUrl(path).data.publicUrl;
+}
+
+/** Picture mode: saves the photo the user picked (a base64 JPEG) as a meal picture. */
+async function picture(image: unknown) {
+  if (typeof image !== "string" || !image || image.length > MAX_PHOTO_BYTES) {
+    return json({ error: "That photo is too large to save." }, 400);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+  } catch {
+    return json({ error: "That photo couldn't be read." }, 400);
+  }
+  // JPEG files start with FF D8 FF.
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    return json({ error: "That photo couldn't be read." }, 400);
+  }
+  const url = await savePicture(bytes, "image/jpeg");
+  return url ? json({ thumbnail_url: url }) : json({ error: "Couldn't save the picture. Try again." }, 500);
+}
+
 async function keepThumbnail(src: string | undefined): Promise<string | null> {
   if (!src) return null;
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -85,18 +132,13 @@ async function keepThumbnail(src: string | undefined): Promise<string | null> {
     if (!res.ok || !type.startsWith("image/")) return src;
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > 5_000_000) return src;
-    const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
-    const path = `${crypto.randomUUID()}.${ext}`;
-    const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-    const { error } = await admin.storage.from("thumbnails").upload(path, bytes, { contentType: type });
-    if (error) return src;
-    return admin.storage.from("thumbnails").getPublicUrl(path).data.publicUrl;
+    return (await savePicture(bytes, type)) ?? src;
   } catch {
     return src;
   }
 }
 
-function buildPrompt(source: SourceInfo | null, pasted: string, styles: string[]) {
+function buildPrompt(source: SourceInfo | null, pasted: string, styles: string[], photoCount = 0) {
   const parts: string[] = [];
   if (source) {
     parts.push(`Source: ${source.platform} (${source.url})`);
@@ -109,8 +151,22 @@ function buildPrompt(source: SourceInfo | null, pasted: string, styles: string[]
   }
   if (pasted.trim()) parts.push(`Text the user pasted:\n${pasted.trim().slice(0, 30_000)}`);
 
-  return `Extract a meal-prep recipe from the material below, which comes from a social video or recipe web page.
+  const photoRules = photoCount
+    ? `
+Photos: the user sent ${photoCount} photo${photoCount > 1 ? "s" : ""} of the recipe, numbered above in the order given. They may be:
+- cookbook pages (possibly at an angle, curved or partly shadowed; a recipe can continue onto the next photo),
+- screenshots of a website, app or social post (ignore buttons, ads, comments and other screen clutter),
+- handwritten recipe cards or notes (read carefully; keep the writer's abbreviations like "T", "tsp", "c"),
+- screenshots from a video with the recipe as on-screen text (the same text may repeat across frames: list it once).
+Read every photo and join them into one recipe, in order. If a page shows more than one recipe, use the one that the
+photos cover most fully and say which in unclear. Write fractions as printed (e.g. "1/2 cup" or "½ cup").
+If a word or amount is hard to read, give your best reading, add "(?)" after it, and describe it in unclear.
+Never guess an amount that isn't visible: leave the amount out and mention it in unclear.
+`
+    : "";
 
+  return `Extract a meal-prep recipe from the material below, which comes from ${photoCount ? "photos of a recipe" : "a social video or recipe web page"}${photoCount && parts.length ? " plus a link or text" : ""}.
+${photoRules}
 Rules:
 - Use only what the material says. Never invent ingredients, amounts or steps. If there are no cooking steps, return an empty instructions list; same for ingredients.
 - Ignore hashtags, sponsor plugs, "follow for more" and similar filler.
@@ -120,7 +176,7 @@ Rules:
 - For estimated_servings, estimate from the ingredient amounts how many servings the recipe makes, where one serving is ${SERVING}. This can differ from the servings the recipe states.
 
 <material>
-${parts.join("\n\n")}
+${parts.join("\n\n") || "(Only the photos above.)"}
 </material>`;
 }
 
@@ -225,6 +281,7 @@ Deno.serve(async (req) => {
 
   let body: {
     url?: string; text?: string; styles?: string[]; mode?: string; ingredients?: string[]; recipes?: GroceryRecipe[];
+    photos?: string[]; image?: string;
   };
   try {
     body = await req.json();
@@ -233,9 +290,13 @@ Deno.serve(async (req) => {
   }
   if (body.mode === "estimate") return estimate(Array.isArray(body.ingredients) ? body.ingredients : []);
   if (body.mode === "grocery") return grocery(Array.isArray(body.recipes) ? body.recipes : []);
+  if (body.mode === "picture") return picture(body.image);
   const url = (body.url ?? "").trim();
   const pasted = (body.text ?? "").trim();
-  if (!url && !pasted) return json({ error: "Add a link or paste the recipe text." }, 400);
+  const photos = Array.isArray(body.photos) ? body.photos.filter((p) => typeof p === "string" && p) : [];
+  if (photos.length > MAX_PHOTOS) return json({ error: `Send up to ${MAX_PHOTOS} photos at a time.` }, 400);
+  if (photos.some((p) => p.length > MAX_PHOTO_BYTES)) return json({ error: "One of the photos is too large." }, 400);
+  if (!url && !pasted && !photos.length) return json({ error: "Add a link, photos or the recipe text." }, 400);
 
   const styles = Array.from(
     new Set([...(Array.isArray(body.styles) ? body.styles : []), ...DEFAULT_STYLES]
@@ -253,7 +314,7 @@ Deno.serve(async (req) => {
   }
   const warnings = [...(source?.warnings ?? [])];
   const thumbnail = keepThumbnail(source?.thumbnail);
-  const hasMaterial = Boolean(source?.text || source?.structuredRecipe || pasted);
+  const hasMaterial = Boolean(source?.text || source?.structuredRecipe || pasted || photos.length);
 
   const base = {
     platform: source?.platform ?? "other",
@@ -289,8 +350,17 @@ Deno.serve(async (req) => {
       // If the model declines a request, the API retries it on a fallback model.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "low", format: betaZodOutputFormat(RecipeSchema) },
-      messages: [{ role: "user", content: buildPrompt(source, pasted, styles) }],
+      output_config: { effort: "low", format: betaZodOutputFormat(photos.length ? PhotoRecipeSchema : RecipeSchema) },
+      messages: [{
+        role: "user",
+        content: [
+          ...photos.flatMap((data, i) => [
+            { type: "text" as const, text: `Photo ${i + 1}:` },
+            { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } },
+          ]),
+          { type: "text" as const, text: buildPrompt(source, pasted, styles, photos.length) },
+        ],
+      }],
     });
 
     if (response.stop_reason === "refusal" || !response.parsed_output) {
@@ -309,13 +379,19 @@ Deno.serve(async (req) => {
       });
     }
 
-    const r = response.parsed_output;
-    if (!r.has_recipe) {
+    const { picture_photo, unclear, ...r } = response.parsed_output as z.infer<typeof PhotoRecipeSchema>;
+    for (const note of unclear ?? []) warnings.push(`Check this: ${note}`);
+    const picturePhoto = typeof picture_photo === "number" && picture_photo >= 1 && picture_photo <= photos.length
+      ? picture_photo - 1
+      : null;
+    if (!r.has_recipe && photos.length) {
+      warnings.push("No recipe was found in the photos. Try clearer photos, or type it in yourself.");
+    } else if (!r.has_recipe) {
       warnings.push(
         "No written recipe was found. If the recipe is only spoken in the video, add the ingredients yourself or paste them from the comments.",
       );
     }
-    return json({ ...base, ...r, warnings });
+    return json({ ...base, ...r, picture_photo: picturePhoto, warnings });
   } catch (e) {
     return apiError(e);
   }

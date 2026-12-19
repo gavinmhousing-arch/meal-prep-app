@@ -30,6 +30,11 @@ everything else redeploys the app. Database changes are not automatic: the owner
 - `src/theme.css`: all colors, fonts, radius and spacing. Restyle here. `src/app.css` holds layout and components.
 - `src/App.tsx`: routes (HashRouter, so links look like `#/meals/new`). `src/features/registry.ts`: bottom tabs.
 - `src/features/meals/`: list (grouped by style, search, favorites), add/edit form (`MealForm.tsx`), detail, data API.
+  **Recipes from photos**: Add a meal takes up to 6 photos (camera or library: cookbook pages, screenshots, handwritten
+  cards, video screenshots), shrunk on the phone to JPEG, 1568 px long edge (`photos.ts`), and sent with any link/text.
+  The reader suggests which photo shows the dish; the user picks the meal picture (or none) on Check & save, and only
+  that one is saved (reader's `picture` mode, `thumbnails` bucket). Page photos aren't kept. Unclear readings come back
+  as "Check this: …" notes and "(?)" in the text.
   `servings.ts`: **estimated servings** (meal-prep containers the ingredients make: ~5–6 oz cooked protein + carbs/veg,
   ~500–650 cal), stored as `recipes.est_servings` with `est_servings_basis` (the ingredient list it came from). Shown beside
   the recipe's stated servings on cards, the meal page and the planner, and used as the default batch servings. New
@@ -69,7 +74,8 @@ everything else redeploys the app. Database changes are not automatic: the owner
   `auth.uid()` from `request.uid`). Planner logic can be checked with `npx tsx` scripts.
 - `supabase/functions/extract-recipe/sources.ts`: reads links (no Deno-only APIs). `index.ts`: calls Claude
   (`claude-opus-5-5`, effort low, structured output via `betaZodOutputFormat`, server-side fallback
-  `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), a grocery mode (`{ mode: "grocery", recipes: [{ title, ingredients, scale }] }`), and copies thumbnails into Storage because TikTok and Instagram image links expire.
+  `fallbacks: "default"`), returns `estimated_servings`, has an estimate-only mode (`{ mode: "estimate", ingredients }`), a grocery mode (`{ mode: "grocery", recipes: [{ title, ingredients, scale }] }`), photo input (`photos: [base64 JPEG]`,
+  with `picture_photo` and `unclear` in the answer), a `picture` mode (`{ mode: "picture", image }`, saves a JPEG to Storage), and copies thumbnails into Storage because TikTok and Instagram image links expire.
 - Tests: `deno test supabase/functions/extract-recipe/sources_test.ts` (Deno runs via `npx -y deno`; also `deno check index.ts`). App checks: `npx tsc -b`, `npm run build`.
 
 ## Lessons learned (problems already hit and fixed)
@@ -99,10 +105,7 @@ everything else redeploys the app. Database changes are not automatic: the owner
 
 1. ~~Weekly meal plan~~: done (`src/features/plan/`).
 2. ~~Grocery list~~: done (`src/features/grocery/`).
-3. **Recipes from photos**: an "Add a photo" button on Add a meal (camera or photo library, several photos for a
-   recipe spanning pages, e.g. cookbook screenshots). The recipe reader reads the image(s) with Claude vision into the
-   usual title/ingredients/steps/servings + servings estimate; the user reviews on the normal edit screen; the photo
-   becomes the meal's picture (store in the `thumbnails` bucket). Personal household use only.
+3. ~~Recipes from photos~~: done (Add a meal → Add photos). Being checked for accuracy on real photos.
 4. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
 5. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
    `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.

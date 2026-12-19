@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../lib/session'
 import type { Recipe, RecipeDraft } from '../../lib/types'
-import { createRecipe, extractRecipe, findBySourceUrl, getRecipe, listRecipes, updateRecipe } from './api'
+import { createRecipe, extractRecipe, findBySourceUrl, getRecipe, listRecipes, savePicture, updateRecipe } from './api'
+import { MAX_PHOTOS, preparePhoto, type RecipePhoto } from './photos'
 import { basisOf } from './servings'
 import { DEFAULT_STYLES, PLATFORM_LABEL, findUrl } from './styles'
 
@@ -74,6 +75,13 @@ export default function MealForm() {
   const [error, setError] = useState<string | null>(null)
   const autoStarted = useRef(false)
 
+  // Photos of the recipe (cookbook pages, screenshots, cards) and which one becomes the meal's picture.
+  const [photos, setPhotos] = useState<RecipePhoto[]>([])
+  const [addingPhotos, setAddingPhotos] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const [linkThumb, setLinkThumb] = useState<string | null>(null)
+  const [picture, setPicture] = useState<number | 'link' | null>(null)
+
   useEffect(() => {
     listRecipes()
       .then((rs) => setStyles(Array.from(new Set([...rs.map((r) => r.style), ...DEFAULT_STYLES])).filter((s) => s !== 'Other')))
@@ -104,6 +112,24 @@ export default function MealForm() {
     }
   }
 
+  async function addPhotos(files: FileList | null) {
+    if (!files?.length) return
+    setError(null)
+    const room = MAX_PHOTOS - photos.length
+    const picked = Array.from(files).slice(0, Math.max(0, room))
+    if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos per recipe, so only the first ${room} were added.`)
+    setAddingPhotos(true)
+    try {
+      const ready: RecipePhoto[] = []
+      for (const f of picked) ready.push(await preparePhoto(f))
+      setPhotos((p) => [...p, ...ready])
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    setAddingPhotos(false)
+    if (photoInput.current) photoInput.current.value = ''
+  }
+
   async function getRecipeFromSource() {
     setBusy(true)
     setError(null)
@@ -111,7 +137,12 @@ export default function MealForm() {
     setDuplicate(null)
     try {
       const url = link.trim()
-      const r = await extractRecipe({ url: url || undefined, text: pasted || undefined, styles })
+      const r = await extractRecipe({
+        url: url || undefined,
+        text: pasted || undefined,
+        photos: photos.length ? photos.map((p) => p.data) : undefined,
+        styles,
+      })
       // Short links resolve to the full address, so check both.
       for (const candidate of new Set([url, r.source_url].filter(Boolean) as string[])) {
         const existing = await findBySourceUrl(candidate)
@@ -136,8 +167,12 @@ export default function MealForm() {
         est_servings: r.estimated_servings ?? null,
         est_servings_basis: r.estimated_servings ? basisOf(r.ingredients) : null,
       })
+      setLinkThumb(r.thumbnail_url)
+      const shown = typeof r.picture_photo === 'number' && r.picture_photo < photos.length ? r.picture_photo : null
+      setPicture(shown ?? (r.thumbnail_url ? 'link' : null))
       setWarnings(r.warnings ?? [])
       setStep('details')
+      window.scrollTo(0, 0) // show the "Check this" notes at the top
     } catch (e) {
       setError((e as Error).message)
     }
@@ -173,6 +208,11 @@ export default function MealForm() {
       source_url: draft.source_url?.trim() || null,
     }
     try {
+      if (!editing && photos.length) {
+        clean.thumbnail_url = typeof picture === 'number'
+          ? await savePicture(photos[picture].data)
+          : picture === 'link' ? linkThumb : null
+      }
       const saved = id ? await updateRecipe(id, clean) : await createRecipe(household.id, clean)
       // A new meal, or one whose ingredients changed since its estimate, gets a fresh one on its page.
       const reestimate = clean.ingredients.length > 0 && clean.est_servings_basis !== basisOf(clean.ingredients) &&
@@ -207,6 +247,41 @@ export default function MealForm() {
             </div>
             <p className="small muted" style={{ marginTop: 6 }}>TikTok, Instagram Reels, YouTube or any recipe website.</p>
           </div>
+          <div>
+            <label>Or photos of the recipe</label>
+            {photos.length > 0 && (
+              <div className="photo-grid">
+                {photos.map((p, i) => (
+                  <div key={p.id} className="photo-tile">
+                    <img src={p.preview} alt={`Photo ${i + 1}`} />
+                    <span className="photo-num">{i + 1}</span>
+                    <button
+                      type="button"
+                      className="photo-remove"
+                      aria-label={`Remove photo ${i + 1}`}
+                      onClick={() => setPhotos((ps) => ps.filter((x) => x.id !== p.id))}
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => addPhotos(e.target.files)}
+            />
+            {photos.length < MAX_PHOTOS && (
+              <button type="button" className="btn secondary block" disabled={addingPhotos} onClick={() => photoInput.current?.click()}>
+                {addingPhotos ? <><span className="spinner" /> Adding…</> : photos.length ? '📷 Add another photo' : '📷 Add photos'}
+              </button>
+            )}
+            <p className="small muted" style={{ marginTop: 6 }}>
+              Cookbook pages, screenshots or recipe cards. Take a photo or pick from your library. Add pages in order, up to {MAX_PHOTOS}.
+            </p>
+          </div>
           {showPaste ? (
             <div>
               <label htmlFor="pasted">Caption or recipe text (optional)</label>
@@ -221,7 +296,7 @@ export default function MealForm() {
             <button type="button" className="btn ghost" onClick={() => setShowPaste(true)}>+ Paste caption text too</button>
           )}
           {error && <div className="notice error">{error}</div>}
-          <button className="btn block" disabled={busy || (!link.trim() && !pasted.trim())} onClick={getRecipeFromSource}>
+          <button className="btn block" disabled={busy || addingPhotos || (!link.trim() && !pasted.trim() && !photos.length)} onClick={getRecipeFromSource}>
             {busy ? <><span className="spinner" /> Reading the recipe…</> : 'Get recipe'}
           </button>
         </div>
@@ -247,7 +322,44 @@ export default function MealForm() {
       {warnings.map((w) => <div key={w} className="notice warn">{w}</div>)}
 
       <div className="card stack">
-        {draft.thumbnail_url && (
+        {!editing && photos.length > 0 ? (
+          <div>
+            <label>Meal picture</label>
+            {picture !== null && (
+              <img
+                src={picture === 'link' ? linkThumb ?? '' : photos[picture]?.preview}
+                alt=""
+                className="hero"
+                style={{ maxHeight: 220, marginBottom: 8 }}
+              />
+            )}
+            <div className="photo-grid">
+              {linkThumb && (
+                <button type="button" className={`photo-tile pick ${picture === 'link' ? 'active' : ''}`} onClick={() => setPicture('link')}>
+                  <img src={linkThumb} alt="Picture from the link" />
+                </button>
+              )}
+              {photos.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`photo-tile pick ${picture === i ? 'active' : ''}`}
+                  aria-label={`Use photo ${i + 1}`}
+                  onClick={() => setPicture(i)}
+                >
+                  <img src={p.preview} alt="" />
+                  <span className="photo-num">{i + 1}</span>
+                </button>
+              ))}
+              <button type="button" className={`photo-tile pick none ${picture === null ? 'active' : ''}`} onClick={() => setPicture(null)}>
+                No picture
+              </button>
+            </div>
+            <p className="small muted" style={{ marginTop: 6, marginBottom: 0 }}>
+              Tap the photo to show on this meal. The other photos aren't kept.
+            </p>
+          </div>
+        ) : draft.thumbnail_url && (
           <img src={draft.thumbnail_url} alt="" className="hero" style={{ maxHeight: 220 }} />
         )}
         {draft.source_url && (
@@ -307,6 +419,9 @@ export default function MealForm() {
       <button className="btn block" disabled={busy} onClick={save}>
         {busy ? <span className="spinner" /> : editing ? 'Save changes' : 'Save meal'}
       </button>
+      {!editing && photos.length > 0 && (
+        <p className="small muted center" style={{ margin: 0 }}>Check the amounts against your photos before saving.</p>
+      )}
     </div>
   )
 }
