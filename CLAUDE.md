@@ -89,11 +89,15 @@ everything else redeploys the app. Database changes are not automatic: the owner
 
 1. ~~Weekly meal plan~~: done (`src/features/plan/`).
 2. **Grocery list**: built automatically from the week's plan (combine ingredients), with checkboxes.
-3. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
-4. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
+3. **Recipes from photos**: an "Add a photo" button on Add a meal (camera or photo library, several photos for a
+   recipe spanning pages, e.g. cookbook screenshots). The recipe reader reads the image(s) with Claude vision into the
+   usual title/ingredients/steps/servings + servings estimate; the user reviews on the normal edit screen; the photo
+   becomes the meal's picture (store in the `thumbnails` bucket). Personal household use only.
+4. **Calorie / macro tracker**: per person; recipes may need nutrition estimates.
+5. **Workout plans**: per person, based on body type and goal (build muscle or lose fat).
    `profiles` already has `goal`, `sex`, `birth_year`, `height_cm`, `weight_kg` and `body_type`.
 
-### Decided design: per-person portions in the meal plan (build after 3 and 4)
+### Decided design: per-person portions in the meal plan (build after 4 and 5)
 
 Agreed with the owner (Dec 2026). The plan will show, for each meal, how much each person eats to hit their goal.
 - **Shown as servings + calories** per person, e.g. "You: 1.5 servings (720 cal) · Wife: 0.75 (360 cal)".
