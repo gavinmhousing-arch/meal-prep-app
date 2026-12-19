@@ -171,9 +171,9 @@ export default function BatchForm() {
             <p className="small muted" style={{ margin: '6px 0 0' }}>
               {cookAuto
                 ? preview.cook
-                  ? `${dayLabel(preview.cook)}: the day of the first meal, or the day before if it's a lunch.`
-                  : 'The day of the first meal, or the day before if it’s a lunch. Set once it’s on the plan.'
-                : 'You’ll see a reminder on this day in the plan.'}
+                  ? `${dayLabel(preview.cook)}, the day of its first meal. Plan my week makes that day’s dinner this meal.`
+                  : 'Plan my week picks a day and makes that day’s dinner this meal.'
+                : 'Plan my week makes this day’s dinner this meal, and you’ll see a cook reminder.'}
             </p>
           </div>
           <div>

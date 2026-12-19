@@ -34,7 +34,9 @@ everything else redeploys the app. Database changes are not automatic: the owner
   `MealPlan.tsx`: "This week's meals" (the week's batches, how many meals each makes, how many are placed) with
   **Plan my week**, then Sun–Sat days with Lunch/Dinner (`?week=YYYY-MM-DD`). `planner.ts`: pure placement logic
   (meals per batch = floor(servings / household size); keeps hand-set entries and past days; replaces earlier `auto`
-  entries from today on; fills earliest free slots, avoiding the same batch back-to-back). `BatchForm.tsx`: add/edit a week's
+  entries from today on; a batch starts as **dinner on its cook day** (set cook day, or the dinner where the planner
+  starts it) and only fills later slots; fills earliest free slots, avoiding the same batch back-to-back and preferring
+  already-cooked batches over starting new ones). `BatchForm.tsx`: add/edit a week's
   meal (`/plan/batch/new?week=`, `/plan/batch/:id`). `PlanEntryForm.tsx`: one slot by hand (`/plan/add?date=&slot=` or `?recipe=`,
   `/plan/entry/:id`); hand edits set `auto = false`. `storage.ts`: cook day (set, or automatic = first meal's day, the day
   before if it's a lunch) and fridge life; meals more than `fridge_days` after cooking are frozen. Day cards show

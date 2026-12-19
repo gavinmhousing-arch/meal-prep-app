@@ -64,6 +64,7 @@ export default function MealPlan() {
         batches: weekBatches.filter((b) => b.week_start === week).map((b) => ({
           id: b.id,
           servings: b.servings,
+          cook_date: b.cook_date,
           elsewhere: (b.entries ?? []).filter((e) => !days.includes(e.plan_date)).length,
         })),
         entries,
